@@ -1,0 +1,32 @@
+{
+  "finite_state": true,
+  "frames": 600,
+  "height": 600,
+  "lab": "lab3",
+  "machine": "arm64",
+  "max_root_displacement": 0.03315655657045106,
+  "max_root_tilt_radians": 0.05150013434878495,
+  "min_root_height": 0.902967095375061,
+  "numpy": "2.5.1",
+  "ode_substeps": 19200,
+  "panda3d": "1.10.16",
+  "python": "3.12.11",
+  "root_displacement": 0.028781891674622702,
+  "root_end": [
+    0.0014426044654101133,
+    0.9059695601463318,
+    0.023467890918254852
+  ],
+  "root_start": [
+    0.0,
+    0.922569990158081,
+    0.0
+  ],
+  "root_tilt_radians": 0.03527050519689935,
+  "scipy": "1.18.0",
+  "screenshot": "lab3-offscreen.png",
+  "screenshot_sha256": "5290d160d61d584bd10b24c72b0f9e0dca30cf69ac8a46510e7a7fb4a15dd64b",
+  "source_commit": "442b13ad9c50544889236d6541358c9c752f8458",
+  "width": 800,
+  "window": "offscreen"
+}

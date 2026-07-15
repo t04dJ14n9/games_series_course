@@ -1,0 +1,15 @@
+{
+  "cmake": {
+    "build_command": "cmake --build /tmp/games104-build-pa01 --target PilotEditor --parallel 4",
+    "configure_command": "cmake -S /tmp/games_course_repo/assignments/games104/piccolo/pa01 -B /tmp/games104-build-pa01 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+  },
+  "source_commit": "ffa910856f9f9869d1d02bde7f22362d8a50b312",
+  "vulkan": {
+    "device_name": "Apple M3 Pro",
+    "driver_name": "MoltenVK",
+    "driver_version": "1.4.1",
+    "icd_path": "/opt/homebrew/opt/molten-vk/etc/vulkan/icd.d/MoltenVK_icd.json",
+    "layer_path": "/opt/homebrew/opt/vulkan-validationlayers/share/vulkan/explicit_layer.d",
+    "validation_layer": true
+  }
+}

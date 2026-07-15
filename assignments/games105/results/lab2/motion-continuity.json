@@ -1,0 +1,12 @@
+{
+  "alignment_facing_xz": [
+    0.7071067811865475,
+    0.7071067811865474
+  ],
+  "alignment_position_error": 4.440892098500626e-16,
+  "joined_frames": 75,
+  "max_quaternion_norm_error": 2.220446049250313e-16,
+  "max_seam_rotation_radians": 0.057764255900091134,
+  "seam_translation": 0.013739286626313296,
+  "source_commit": "442b13ad9c50544889236d6541358c9c752f8458"
+}

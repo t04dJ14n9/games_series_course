@@ -1,0 +1,10 @@
+{
+  "arch": "Arch.metal",
+  "final_energy": 315.0067177116871,
+  "frame_sha256": "c8bfa5d08519dd5e6aed805ed551327eb38e8f4757cc2f3d83b27699e6762327",
+  "initial_energy": 315.0067177116871,
+  "mean_displacement": 0.31295713782310486,
+  "particles": 1024,
+  "steps": 120,
+  "taichi_version": "1.7.4"
+}

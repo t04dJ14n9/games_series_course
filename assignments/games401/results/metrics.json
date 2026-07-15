@@ -1,0 +1,24 @@
+{
+  "final-simulation": {
+    "bond_count": 12,
+    "final_elastic_energy": 0.6589820291321989,
+    "final_gravitational_energy": 33.85781498658214,
+    "final_kinetic_energy": 7.721453960374289,
+    "final_mechanical_energy": 42.23825097608863,
+    "initial_elastic_energy": 0.8844895182557904,
+    "initial_gravitational_energy": 59.056200000000004,
+    "initial_kinetic_energy": 0.0,
+    "initial_mechanical_energy": 59.940689518255795,
+    "maximum_radius": 1.0346169568383319,
+    "minimum_y": 0.0,
+    "particle_count": 8,
+    "steps": 1600
+  },
+  "homework1": {
+    "flag_count": 20,
+    "input_count": 1000000,
+    "last_radix": 20,
+    "output_sha256": "a9551fcf2864b95f8f2422220d046cb5d775ebbfdcacbedf132e3b06de46f3c5",
+    "unique_count": 20
+  }
+}

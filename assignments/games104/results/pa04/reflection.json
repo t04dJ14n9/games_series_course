@@ -1,0 +1,14 @@
+{
+  "reflected_fields": [
+    "m_jump_initial_speed",
+    "m_move_acceleration",
+    "m_move_speed"
+  ],
+  "serialized_round_trip": {
+    "m_jump_initial_speed": 7.25,
+    "m_move_acceleration": 12.0,
+    "m_move_speed": 4.0
+  },
+  "source_commit": "214542257eeda28b09495fe38910d42fa2ba48b4",
+  "ui_widget": "DragFloat"
+}

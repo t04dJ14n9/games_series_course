@@ -1,0 +1,12 @@
+{
+  "collision_count": 2,
+  "duration": 2.958333333333375,
+  "final_energy": 26.03023594351583,
+  "fps": 24,
+  "frames": 72,
+  "initial_energy": 55.572812500000005,
+  "max_energy": 55.57281250000012,
+  "max_penetration": 0.0,
+  "substeps_per_frame": 10,
+  "time_step": 0.004166666666666667
+}

@@ -1,0 +1,37 @@
+* text=auto eol=lf
+
+# Binary assets must remain byte-for-byte stable.
+*.bin binary
+*.bmp binary
+*.exr binary
+*.gif binary
+*.glb binary
+*.hdr binary
+*.ico binary
+*.jpeg binary
+*.jpg binary
+*.ktx binary
+*.mat binary
+*.mp4 binary
+*.npy binary
+*.npz binary
+*.obj binary
+*.pdf binary
+*.png binary
+*.spv binary
+*.ttf binary
+*.wav binary
+*.webp binary
+*.zip binary
+
+# Preserve whitespace in imported course/vendor trees and generated geometry.
+# Their formatting is upstream data, not repository-authored style.
+assignments/games101/** whitespace=-trailing-space,-space-before-tab
+assignments/games103/UnityProject/** whitespace=-trailing-space,-space-before-tab
+assignments/games104/piccolo/** whitespace=-trailing-space,-space-before-tab
+assignments/games105/** whitespace=-trailing-space,-space-before-tab
+assignments/games106/mesh-simplification/hw3/** whitespace=-trailing-space,-space-before-tab
+assignments/games106/vulkan/** whitespace=-trailing-space,-space-before-tab
+assignments/games202/** whitespace=-trailing-space,-space-before-tab
+assignments/games401/homework1/peridyno/** whitespace=-trailing-space,-space-before-tab
+raw/games-courses/*-official-course-materials.md whitespace=-trailing-space

@@ -1,0 +1,72 @@
+{
+  "source_commit": "b46af1a2b998b5976063b7a6b091cdd1bb62ccca",
+  "trace": [
+    {
+      "clip": "idle_walk_run",
+      "state": "idle"
+    },
+    {
+      "clip": "walk_start",
+      "signal": {
+        "speed": 1.0
+      },
+      "state": "walk_start"
+    },
+    {
+      "clip": "idle_walk_run",
+      "signal": {
+        "clip_finish": true,
+        "speed": 1.0
+      },
+      "state": "walk_run"
+    },
+    {
+      "clip": "jump_start",
+      "signal": {
+        "jumping": true,
+        "speed": 1.0
+      },
+      "state": "jump_start_from_walk_run"
+    },
+    {
+      "clip": "jump_loop",
+      "signal": {
+        "clip_finish": true,
+        "jumping": true,
+        "speed": 1.0
+      },
+      "state": "jump_loop_from_walk_run"
+    },
+    {
+      "clip": "jump_stop",
+      "signal": {
+        "jumping": false,
+        "speed": 1.0
+      },
+      "state": "jump_end_from_walk_run"
+    },
+    {
+      "clip": "idle_walk_run",
+      "signal": {
+        "clip_finish": true,
+        "speed": 1.0
+      },
+      "state": "walk_run"
+    },
+    {
+      "clip": "walk_stop",
+      "signal": {
+        "speed": 0.0
+      },
+      "state": "walk_stop"
+    },
+    {
+      "clip": "idle_walk_run",
+      "signal": {
+        "clip_finish": true,
+        "speed": 0.0
+      },
+      "state": "idle"
+    }
+  ]
+}

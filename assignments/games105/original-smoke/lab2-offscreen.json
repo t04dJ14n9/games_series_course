@@ -1,0 +1,27 @@
+{
+  "character_facing_quaternion": [
+    -0.013888122378980041,
+    -0.00043466625021323,
+    -0.031279359809636476,
+    0.9994140947434835
+  ],
+  "character_root": [
+    0.0,
+    0.874315,
+    0.03779037571407562
+  ],
+  "controller_state": "walk",
+  "frames": 12,
+  "height": 600,
+  "lab": "lab2",
+  "machine": "arm64",
+  "numpy": "2.5.1",
+  "panda3d": "1.10.16",
+  "python": "3.12.11",
+  "scipy": "1.18.0",
+  "screenshot": "lab2-offscreen.png",
+  "screenshot_sha256": "39847144b3db995c9d4b6f38fd40482e78b83298c4805a2e96613fd112632511",
+  "source_commit": "442b13ad9c50544889236d6541358c9c752f8458",
+  "width": 800,
+  "window": "offscreen"
+}

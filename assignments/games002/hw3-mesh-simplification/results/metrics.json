@@ -1,0 +1,11 @@
+{
+  "algorithm": "uniform vertex clustering",
+  "high_faces": 4933,
+  "high_grid": 26,
+  "high_vertices": 2480,
+  "low_faces": 563,
+  "low_grid": 9,
+  "low_vertices": 279,
+  "source_faces": 69451,
+  "source_vertices": 35947
+}

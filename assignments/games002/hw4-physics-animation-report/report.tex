@@ -1,0 +1,228 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=24mm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+
+\input{results/metrics.tex}
+
+\hypersetup{
+  pdftitle={Deterministic Rigid-Body Animation with Portable and ParaView Outputs},
+  pdfauthor={GAMES002 Homework 4},
+  pdfsubject={Physics simulation, visualization, and reproducibility}
+}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\raggedbottom
+
+\title{Deterministic Rigid-Body Animation\\
+\large A Portable Physics, VTK, Video, and Reporting Pipeline}
+\author{GAMES002 Homework 4}
+\date{15 July 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report documents a deterministic rigid-sphere experiment driven by gravity
+and resolved against a static floor.  The numerical program emits the same state
+to two presentation lanes: directly rendered PNG frames for an FFmpeg video, and
+legacy VTK frames collected by a PVD time-series file for ParaView.  Impacts are
+located analytically inside a fixed time step, so the accepted state is projected
+exactly onto the contact plane rather than left below it.  The generated run has
+\FrameCount{} frames at \FrameRate{} frames per second, a maximum recorded
+penetration of \MaximumPenetration{} metres, and finite energy diagnostics.
+\end{abstract}
+
+\section{Purpose and experiment}
+Physics animation joins a continuous model, a discrete solver, geometry export,
+rendering, and media encoding.  Reproducibility is easiest to assess when these
+responsibilities have explicit interfaces.  The program therefore treats the
+time-indexed state $(x,y,v_x,v_y)$ as the authoritative result.  Both PNG and VTK
+files are derived from that state, and neither rendering lane feeds information
+back into the simulation.
+
+The scene contains a sphere of radius $0.34\,\mathrm{m}$ and mass
+$1.25\,\mathrm{kg}$.  It starts above the floor with horizontal and vertical
+velocity.  Gravity accelerates it downward; a coefficient of restitution models
+normal energy loss, while a small tangential retention factor represents impulse
+loss at contact.  This is a compact rigid-body example of the separation between
+force integration and impulsive constraint resolution described in standard
+physically based animation notes~\cite{baraff-witkin}.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.68\linewidth]{results/frames/frame-000.png}
+  \caption{Initial state.  The metre grid, floor, trajectory markers, and energy
+  display are generated without external plotting libraries.}
+\end{figure}
+
+\clearpage
+\section{Dynamics and contact algorithm}
+
+\subsection{Ballistic motion}
+Between collisions, horizontal speed is constant and vertical acceleration is
+$g=-9.81\,\mathrm{m\,s^{-2}}$.  Over an interval $h$, the analytic update is
+\begin{align}
+  x(t+h) &= x(t) + v_x(t)h, \\
+  y(t+h) &= y(t) + v_y(t)h + \tfrac{1}{2}gh^2, \\
+  v_y(t+h) &= v_y(t) + gh.
+\end{align}
+This update is exact for constant acceleration.  Frames are sampled at
+$1/\FrameRate{}\,\mathrm{s}$, and each frame interval is divided into
+\SubstepsPerFrame{} fixed substeps.  The resulting substep is
+$h=\TimeStep{}\,\mathrm{s}$.  Fixed ordering and fixed floating-point operations
+avoid dependence on wall-clock scheduling.
+
+\subsection{Event-resolved floor collision}
+Let $r$ be the sphere radius.  If the unconstrained endpoint would satisfy
+$y(t+h)<r$, the solver finds the earliest root $\tau\in[0,h]$ of
+\begin{equation}
+  \tfrac{1}{2}g\tau^2 + v_y(t)\tau + y(t)-r = 0.
+\end{equation}
+The state is advanced to that root, set to $y=r$, and its incoming normal
+velocity is changed by the restitution impulse
+\begin{equation}
+  v_y^{+}=-e\,v_y^{-}, \qquad e=0.82.
+\end{equation}
+The unconsumed part of the substep is then advanced from the post-impact state.
+This event-based treatment is appropriate for the single plane in this
+experiment; more general contact sets usually require a constraint solver such
+as the sequential-impulse methods used in interactive dynamics~\cite{catto}.
+
+The solver asserts three invariants after every substep: all state values are
+finite, all time is consumed, and $y-r\geq-10^{-9}\,\mathrm{m}$.  Projection is
+limited to round-off-sized residuals, so it cannot hide a missed collision.
+
+\begin{table}[h]
+  \centering
+  \caption{Fixed numerical and physical parameters.}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Quantity & Value & Role \\
+    \midrule
+    Frame count & \FrameCount{} & output samples \\
+    Frame rate & \FrameRate{} fps & presentation clock \\
+    Substeps per frame & \SubstepsPerFrame{} & collision search resolution \\
+    Restitution & 0.82 & normal bounce response \\
+    Tangential retention & 0.985 & contact impulse loss \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\clearpage
+\section{Visualization and data products}
+
+\subsection{Portable raster and video lane}
+Each state is rasterized at $640\times360$ pixels by a standard-library PNG
+writer.  The metre grid remains stationary while the shaded sphere, shadow,
+trajectory history, time, height, and mechanical-energy bar update.  FFmpeg reads
+the numbered images at a fixed rate and writes an MPEG-4 Part 2 stream in an MP4
+container.  Encoder threading is fixed to one, input metadata is discarded, and
+the creation time is fixed.  These controls make repeated local builds
+byte-for-byte comparable while retaining a broadly readable output format.  The
+FFmpeg command-line model and image-sequence input are documented by the project
+manual~\cite{ffmpeg}.
+
+\begin{figure}[h]
+  \centering
+  \begin{minipage}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{results/frames/frame-024.png}
+    \centering\small (a) descent before first contact
+  \end{minipage}\hfill
+  \begin{minipage}{0.48\linewidth}
+    \includegraphics[width=\linewidth]{results/frames/frame-060.png}
+    \centering\small (b) later post-impact motion
+  \end{minipage}
+  \caption{Two samples from the same state sequence used by the VTK export.}
+\end{figure}
+
+\subsection{Legacy VTK and PVD lane}
+For every PNG there is one ASCII legacy VTK \texttt{POLYDATA} file.  It contains
+a triangulated sphere, a floor plane, a scalar speed field, and a velocity vector
+field.  Legacy VTK is deliberately simple and inspectable, and its header,
+geometry, topology, and point-data sections follow the published format
+specification~\cite{vtk-format}.  The file \path{results/sequence.pvd} is a VTK
+XML collection whose \texttt{DataSet} entries associate monotonically increasing
+time values with the matching \path{vtk/frame-*.vtk} files.
+
+ParaView can load the collection as a time series, color the sphere by speed, and
+use the velocity array for glyphs.  This preserves the course's original
+scientific-visualization workflow without making ParaView a build dependency;
+the ParaView guide describes the time controls and animation view used for such
+sequences~\cite{paraview-guide}.
+
+\clearpage
+\section{Results, checks, and limitations}
+
+The simulated duration is \SimulationDuration{} seconds and includes
+\CollisionCount{} resolved floor impacts.  The energy definition is
+\begin{equation}
+  E = \tfrac{1}{2}m(v_x^2+v_y^2) + m|g|\max(0,y-r).
+\end{equation}
+It is conserved during each ballistic segment and decreases at an inelastic
+impact.  The small tangential impulse loss also reduces energy only at contact.
+
+\begin{table}[h]
+  \centering
+  \caption{Values written to \texttt{results/metrics.json}.}
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    Diagnostic & Value \\
+    \midrule
+    Initial mechanical energy & \InitialEnergy{} J \\
+    Maximum mechanical energy & \MaximumEnergy{} J \\
+    Final mechanical energy & \FinalEnergy{} J \\
+    Maximum accepted penetration & \MaximumPenetration{} m \\
+    Resolved collisions & \CollisionCount{} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Reproducibility protocol}
+The build begins by removing only generated directories, then regenerates every
+state, PNG, VTK file, metric, video, and PDF from tracked source.  A second build
+can be compared with cryptographic hashes.  Independent format checks use
+\texttt{ffprobe} for frame count and dimensions, \texttt{pdfinfo} for page count,
+an XML parser for the PVD collection, and direct finite-number checks for JSON.
+The README records both the portable command and the exact original-toolchain
+ParaView command.
+
+\subsection{Limitations and conclusion}
+The experiment has one sphere, one infinite plane, and no angular velocity.
+Consequently its analytic impact search does not address simultaneous contacts,
+friction cones, stacking, or rotational inertia.  Those features would justify
+a general rigid-body constraint formulation.  Within the stated scope, however,
+the event-resolved solver is transparent: every rendered frame and every VTK
+frame traces to the same finite state, contact penetration is bounded by an
+asserted tolerance, and the complete artifact set is reproducible with portable
+command-line tools.
+
+\begin{thebibliography}{9}
+\bibitem{baraff-witkin}
+D. Baraff and A. Witkin,
+\emph{Physically Based Modeling: Principles and Practice}, SIGGRAPH course
+notes, 1997. \url{https://www.cs.cmu.edu/~baraff/sigcourse/}
+
+\bibitem{catto}
+E. Catto, ``Iterative Dynamics with Temporal Coherence,'' Game Developers
+Conference, 2005.
+
+\bibitem{vtk-format}
+Kitware, \emph{Legacy VTK File Formats}.
+\href{https://docs.vtk.org/en/latest/vtk_file_formats/vtk_legacy_file_format.html}
+{VTK legacy file-format documentation.}
+
+\bibitem{paraview-guide}
+Kitware, \emph{ParaView User's Guide}.
+\url{https://docs.paraview.org/en/latest/UsersGuide/}
+
+\bibitem{ffmpeg}
+FFmpeg Project, \emph{FFmpeg Documentation}.
+\url{https://ffmpeg.org/ffmpeg.html}
+\end{thebibliography}
+
+\end{document}

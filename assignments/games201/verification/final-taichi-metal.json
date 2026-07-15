@@ -1,0 +1,9 @@
+{
+  "arch": "Arch.metal",
+  "frame_sha256": "982a22eda2011d98324fd38423708008c4f523385c5c0faf2806c81d4d28955b",
+  "max_volume_change": 5.7816505432128906e-05,
+  "mean_displacement": 0.0038798307068645954,
+  "particles": 256,
+  "steps": 36,
+  "taichi_version": "1.7.4"
+}

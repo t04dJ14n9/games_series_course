@@ -1,0 +1,7 @@
+WARNING: [0][mvk-warn] : vkCreateMacOSSurfaceMVK() is deprecated. Use vkCreateMetalSurfaceEXT() from the VK_EXT_metal_surface extension.
+Framebuffer captured: /tmp/games106-macos.425p7A/first-hw1-frame60.ppm at frame 60
+Benchmark finished
+device : Apple M3 Pro (driver version: 10401)
+runtime: 0.318
+frames : 60
+fps    : 188.714

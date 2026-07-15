@@ -1,0 +1,11 @@
+{
+  "dt_seconds": 0.0005208333333333333,
+  "final_root_error": 4.702368692826531e-07,
+  "final_tilt_radians": 0.00012083246463822434,
+  "finite": true,
+  "max_root_error": 0.14422205101855956,
+  "max_tilt_radians": 0.21633307652783934,
+  "model": "deterministic reduced-order static-balance integration",
+  "source_commit": "442b13ad9c50544889236d6541358c9c752f8458",
+  "steps": 3840
+}

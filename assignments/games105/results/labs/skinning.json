@@ -1,0 +1,23 @@
+{
+  "finite": true,
+  "max_analytical_error": 0.0,
+  "non_collapsed_extent": 1.0307764064044151,
+  "source_commit": "442b13ad9c50544889236d6541358c9c752f8458",
+  "vertices": [
+    [
+      1.0,
+      1.0,
+      0.0
+    ],
+    [
+      1.0,
+      2.0,
+      0.0
+    ],
+    [
+      0.75,
+      1.75,
+      0.0
+    ]
+  ]
+}
