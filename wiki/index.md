@@ -7,7 +7,7 @@ Official GAMES course materials and role-oriented study paths for graphics, engi
 | Article | Summary | Updated |
 |---------|---------|---------|
 | [Advanced Simulation and Rendering Assignment Workbook](games-courses/advanced-simulation-rendering-assignment-workbook.md) | A backend-oriented lab route through GAMES201/202/301/401 with numerical, GPU, dataset, and CUDA evidence boundaries. | 2026-07-16 |
-| [Backend to Game-Backend Learning Path](games-courses/backend-to-game-engine-learning-path.md) | An 18-week transition plan connected to runnable assignment workbooks and explicit original-platform gates. | 2026-07-16 |
+| [Backend to Game-Backend Learning Path](games-courses/backend-to-game-engine-learning-path.md) | A detailed 18-week, 9–12-hour, evidence-gated route from backend systems to authoritative Lyra game servers. | 2026-07-16 |
 | [Engine, Animation, and Graphics-Pipeline Assignment Workbook](games-courses/engine-animation-pipeline-assignment-workbook.md) | A practical GAMES103–106 route covering authoritative simulation, engine lifecycle, character state, and Vulkan/MoltenVK. | 2026-07-16 |
 | [GAMES Assignment Completion Tracker](games-courses/assignment-completion-tracker.md) | Learner checkboxes, commands, evidence states, and platform/data gates for all 58 public assignment artifacts. | 2026-07-16 |
 | [GAMES Course Series: Catalog and Archive Map](games-courses/games-course-catalog.md) | A public map of GAMES001–401 with verified private-archive provenance and links into the assignment-consumption layer. | 2026-07-16 |
