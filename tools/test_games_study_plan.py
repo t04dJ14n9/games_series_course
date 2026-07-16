@@ -413,8 +413,9 @@ CONTRACT_TEST_METHODS = (
 
 
 class InMemoryArticle:
-    def __init__(self, text: str):
+    def __init__(self, text: str, parent: Path):
         self.text = text
+        self.parent = parent
 
     def read_text(self, encoding: str) -> str:
         del encoding
@@ -451,10 +452,26 @@ class GamesStudyPlanTests(unittest.TestCase):
         with mock.patch.object(
             sys.modules[__name__],
             "ARTICLE",
-            InMemoryArticle(text),
+            InMemoryArticle(text, ARTICLE.parent),
         ):
             suite.run(result)
         return result
+
+    def failed_contract_methods(
+        self,
+        result: unittest.TestResult,
+    ) -> set[str]:
+        return {
+            test.id().split(" ", 1)[0].rsplit(".", 1)[-1]
+            for test, _traceback in result.failures
+        }
+
+    def test_contract_harness_accepts_current_article(self) -> None:
+        result = self.run_contract_against(self.text)
+        self.assertEqual(result.testsRun, len(CONTRACT_TEST_METHODS))
+        self.assertEqual(result.errors, [])
+        self.assertEqual(result.failures, [])
+        self.assertTrue(result.wasSuccessful())
 
     def test_rejects_placeholder_week_contract_bodies(self) -> None:
         placeholder = re.sub(
@@ -464,6 +481,11 @@ class GamesStudyPlanTests(unittest.TestCase):
             flags=re.MULTILINE,
         )
         result = self.run_contract_against(placeholder)
+        self.assertEqual(result.errors, [])
+        self.assertEqual(
+            self.failed_contract_methods(result),
+            {"test_each_week_matches_declared_contract"},
+        )
         self.assertFalse(
             result.wasSuccessful(),
             "the curriculum contract accepted placeholder weekly content",
@@ -476,6 +498,11 @@ class GamesStudyPlanTests(unittest.TestCase):
             1,
         )
         result = self.run_contract_against(inconsistent)
+        self.assertEqual(result.errors, [])
+        self.assertEqual(
+            self.failed_contract_methods(result),
+            {"test_each_week_has_a_nine_to_twelve_hour_budget"},
+        )
         self.assertFalse(
             result.wasSuccessful(),
             "the curriculum contract accepted inconsistent time arithmetic",
