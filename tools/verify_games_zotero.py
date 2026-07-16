@@ -166,6 +166,16 @@ def _validate_catalog(
     if not isinstance(documents, list):
         errors.add("invalid_catalog_documents")
         return None
+    summary = catalog.get("summary")
+    summary_count = (
+        summary.get("unique_documents") if isinstance(summary, dict) else None
+    )
+    if (
+        not isinstance(summary_count, int)
+        or isinstance(summary_count, bool)
+        or summary_count != len(documents)
+    ):
+        errors.add("catalog_summary_count_mismatch")
 
     seen_hashes: dict[str, int] = {}
     seen_existing_keys: dict[str, int] = {}
@@ -235,13 +245,13 @@ def _validate_catalog(
         if source_url is not None and not isinstance(source_url, str):
             errors.add("invalid_catalog_record", identifier=identifier)
 
-    if len(documents) == 313:
-        course_counts = Counter(record.get("course") for record in documents if isinstance(record, dict))
-        mime_counts = Counter(record.get("mime_type") for record in documents if isinstance(record, dict))
+    if len(documents) == 313 and not len(errors):
+        course_counts = Counter(record["course"] for record in documents)
+        mime_counts = Counter(record["mime_type"] for record in documents)
         reused = [
             record
             for record in documents
-            if isinstance(record, dict) and record.get("existing_zotero_key") is not None
+            if record["existing_zotero_key"] is not None
         ]
         if dict(course_counts) != REAL_COURSE_COUNTS:
             errors.add("catalog_course_counts_mismatch")
@@ -983,6 +993,29 @@ def _load_catalog(path: Path) -> object:
         return json.load(handle)
 
 
+def _enforce_canonical_cli_shape(report: dict[str, object]) -> None:
+    summary = report["summary"]
+    errors = report["errors"]
+    if summary["catalog_documents"] != 313:
+        errors.append({"code": "catalog_document_count_mismatch"})
+    else:
+        if summary["expected_reused_keys"] != 22:
+            errors.append({"code": "catalog_reused_key_count_mismatch"})
+        if summary["expected_copied_items"] != 291:
+            errors.append({"code": "catalog_copied_item_count_mismatch"})
+    report["errors"] = sorted(
+        errors, key=lambda row: json.dumps(row, ensure_ascii=False, sort_keys=True)
+    )
+    summary["errors"] = len(report["errors"])
+
+
+def _failure_report(code: str) -> dict[str, object]:
+    report = _blank_report()
+    report["errors"] = [{"code": code}]
+    report["summary"]["errors"] = 1
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--catalog", type=Path, required=True)
@@ -994,11 +1027,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         catalog = _load_catalog(args.catalog)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        report = _blank_report()
-        report["errors"] = [{"code": "invalid_catalog_file"}]
-        report["summary"]["errors"] = 1
+        report = _failure_report("invalid_catalog_file")
     else:
-        report = verify_catalog(catalog, args.zotero, args.page_size)
+        try:
+            report = verify_catalog(catalog, args.zotero, args.page_size)
+            _enforce_canonical_cli_shape(report)
+        except Exception:
+            report = _failure_report("verification_failed")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(

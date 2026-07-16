@@ -506,6 +506,13 @@ class VerifierTests(unittest.TestCase):
         self.assertIn("duplicate_existing_key", error_codes(report))
         self.assertIn("unknown_catalog_course", error_codes(report))
 
+    def test_catalog_summary_count_must_match_document_list(self):
+        def mutate(fixture):
+            fixture["catalog"]["summary"]["unique_documents"] = 1
+
+        report, _ = run_fixture(mutate)
+        self.assertIn("catalog_summary_count_mismatch", error_codes(report))
+
     def test_real_sized_catalog_requires_canonical_course_mime_and_key_counts(self):
         documents = []
         for index in range(313):
@@ -1011,7 +1018,7 @@ class VerifierTests(unittest.TestCase):
                 report, _ = run_fixture(mutator)
                 self.assertIn(code, error_codes(report))
 
-    def test_cli_always_writes_report_and_returns_status(self):
+    def test_cli_rejects_noncanonical_two_document_catalog(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fixture = clean_fixture(root)
@@ -1031,8 +1038,11 @@ class VerifierTests(unittest.TestCase):
                         "2",
                     ]
                 )
-            self.assertEqual(status, 0)
-            self.assertEqual(json.loads(out_path.read_text())["errors"], [])
+            self.assertEqual(status, 1)
+            self.assertIn(
+                "catalog_document_count_mismatch",
+                [row["code"] for row in json.loads(out_path.read_text())["errors"]],
+            )
 
             fixture["catalog"]["schema_version"] = 999
             catalog_path.write_text(json.dumps(fixture["catalog"]), encoding="utf-8")
@@ -1051,6 +1061,84 @@ class VerifierTests(unittest.TestCase):
                 "invalid_catalog_schema",
                 [row["code"] for row in json.loads(out_path.read_text())["errors"]],
             )
+
+    def test_cli_writes_json_for_unhashable_field_in_313_row_catalog(self):
+        documents = []
+        for index in range(313):
+            row = make_record(
+                f"malformed-{index}".encode(),
+                course="GAMES101",
+                title=f"GAMES101 Lecture {index + 1}",
+                content_kind="lecture",
+                mime_type=PDF_MIME,
+                source_url=None,
+                existing_key=f"OLD{index:05d}" if index < 22 else None,
+            )
+            documents.append(row)
+        documents[0]["course"] = []
+        catalog = {
+            "schema_version": 1,
+            "summary": {"unique_documents": 313},
+            "documents": documents,
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalog_path = root / "catalog.json"
+            out_path = root / "report.json"
+            catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+
+            status = MODULE.main(
+                [
+                    "--catalog",
+                    str(catalog_path),
+                    "--out",
+                    str(out_path),
+                    "--zotero",
+                    "http://127.0.0.1:1",
+                ]
+            )
+
+            self.assertEqual(status, 1)
+            report_text = out_path.read_text(encoding="utf-8")
+            report = json.loads(report_text)
+            self.assertIn("unknown_catalog_course", error_codes(report))
+            self.assertNotIn(directory, report_text)
+
+    def test_cli_writes_sanitized_json_when_verification_raises(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture = clean_fixture(root)
+            catalog_path = root / "catalog.json"
+            out_path = root / "report.json"
+            catalog_path.write_text(json.dumps(fixture["catalog"]), encoding="utf-8")
+            original_verify_catalog = MODULE.verify_catalog
+
+            def fail_verification(*_args, **_kwargs):
+                raise RuntimeError(f"private failure at {root}")
+
+            MODULE.verify_catalog = fail_verification
+            try:
+                status = MODULE.main(
+                    [
+                        "--catalog",
+                        str(catalog_path),
+                        "--out",
+                        str(out_path),
+                        "--zotero",
+                        "http://127.0.0.1:1",
+                    ]
+                )
+            finally:
+                MODULE.verify_catalog = original_verify_catalog
+
+            self.assertEqual(status, 1)
+            report_text = out_path.read_text(encoding="utf-8")
+            self.assertEqual(
+                json.loads(report_text)["errors"],
+                [{"code": "verification_failed"}],
+            )
+            self.assertNotIn(directory, report_text)
 
 
 if __name__ == "__main__":
