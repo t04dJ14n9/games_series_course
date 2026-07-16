@@ -57,6 +57,7 @@ function makeMock(options = {}) {
     imports: [],
     prefSets: [],
     prefClears: [],
+    prefOperations: [],
   };
   const progressWrites = [];
   let persistedProgress = null;
@@ -198,7 +199,9 @@ function makeMock(options = {}) {
   }
 
   const prefDefaults = new Map([
-    ["sync.autoSync", true],
+    ["sync.autoSync", options.initialAutoSync === undefined
+      ? true
+      : options.initialAutoSync],
     ["sync.reminder.autoSync.enabled", true],
     ["sync.reminder.autoSync.lastDisplayed", 0],
   ]);
@@ -210,6 +213,23 @@ function makeMock(options = {}) {
     "sync.reminder.autoSync.enabled",
     "sync.reminder.autoSync.lastDisplayed",
   ]);
+  const prefThrowRules = (options.prefThrowRules || []).map((rule) => ({
+    ...rule,
+    remaining: rule.times === undefined ? 1 : rule.times,
+  }));
+
+  function maybeThrowPrefOperation(method, name, value) {
+    const rule = prefThrowRules.find(
+      (candidate) =>
+        candidate.remaining > 0
+        && candidate.method === method
+        && candidate.name === name
+        && (!Object.hasOwn(candidate, "value") || candidate.value === value),
+    );
+    if (!rule) return;
+    rule.remaining -= 1;
+    throw new Error(rule.message || `forced ${method} failure for ${name}`);
+  }
 
   function prefSnapshot() {
     const names = [...prefDefaults.keys()];
@@ -315,6 +335,7 @@ function makeMock(options = {}) {
       },
       set(name, value) {
         mutations.prefSets.push([name, value]);
+        mutations.prefOperations.push(["set", name, value]);
         prefValues.set(name, value);
         prefUserValues.add(name);
         // Zotero's auto-sync setter can touch the two reminder preferences.
@@ -324,11 +345,14 @@ function makeMock(options = {}) {
           prefUserValues.add("sync.reminder.autoSync.enabled");
           prefUserValues.add("sync.reminder.autoSync.lastDisplayed");
         }
+        maybeThrowPrefOperation("set", name, value);
       },
       clear(name) {
         mutations.prefClears.push(name);
+        mutations.prefOperations.push(["clear", name]);
         prefValues.delete(name);
         prefUserValues.delete(name);
+        maybeThrowPrefOperation("clear", name, undefined);
       },
     },
   };
@@ -687,10 +711,68 @@ test("run persists progress after every success and caught per-record failure", 
   assert.equal(report.failed.length, 1);
   assert.equal(typeof report.failed[0].error, "string");
   assert.equal(report.planned.length, 1);
-  assert.ok(mock.progressWrites.length >= 2);
-  assert.equal(mock.progressWrites[0].failed.length, 1);
-  assert.equal(mock.progressWrites[0].processed, 1);
-  assert.equal(mock.progressWrites[1].processed, 2);
+  assert.ok(mock.progressWrites.length >= 3);
+  assert.equal(mock.progressWrites[0].processed, 0);
+  const processedWrites = mock.progressWrites.filter(
+    (progress) => progress.processed > 0,
+  );
+  assert.equal(processedWrites[0].failed.length, 1);
+  assert.equal(processedWrites[0].processed, 1);
+  assert.equal(processedWrites[1].processed, 2);
+});
+
+test("an injected initial progress-write failure precedes every Zotero mutation", async () => {
+  const mock = makeMock();
+  await assert.rejects(
+    () => importer.run(mock.runOptions({
+      dryRun: false,
+      progressWriter: async () => {
+        throw new Error("INITIAL_JOURNAL_FAILURE");
+      },
+    })),
+    /INITIAL_JOURNAL_FAILURE/,
+  );
+  assert.equal(mock.mutations.prefOperations.length, 0);
+  assert.equal(mock.mutations.collectionSaves, 0);
+  assert.equal(mock.mutations.itemSaves, 0);
+  assert.equal(mock.mutations.imports.length, 0);
+});
+
+test("a missing default progress path fails before every Zotero mutation", async () => {
+  const mock = makeMock();
+  await assert.rejects(
+    () => importer.run({
+      Zotero: mock.Zotero,
+      catalog: makeCatalog([makeRecord()]),
+      workspaceRoot: "/workspace",
+      dryRun: false,
+      fileExists: async () => true,
+    }),
+    /progressPath must be a non-empty absolute path/i,
+  );
+  assert.equal(mock.mutations.prefOperations.length, 0);
+  assert.equal(mock.mutations.collectionSaves, 0);
+  assert.equal(mock.mutations.itemSaves, 0);
+  assert.equal(mock.mutations.imports.length, 0);
+});
+
+test("a relative default progress path fails before every Zotero mutation", async () => {
+  const mock = makeMock();
+  await assert.rejects(
+    () => importer.run({
+      Zotero: mock.Zotero,
+      catalog: makeCatalog([makeRecord()]),
+      workspaceRoot: "/workspace",
+      progressPath: "tmp/progress.json",
+      dryRun: false,
+      fileExists: async () => false,
+    }),
+    /progressPath must be a non-empty absolute path/i,
+  );
+  assert.equal(mock.mutations.prefOperations.length, 0);
+  assert.equal(mock.mutations.collectionSaves, 0);
+  assert.equal(mock.mutations.itemSaves, 0);
+  assert.equal(mock.mutations.imports.length, 0);
 });
 
 test("a post-import save failure resumes the journaled item without recopying", async () => {
@@ -744,6 +826,46 @@ test("before-import recovery uses a temporary title only after SHA verification"
   assert.equal(bad.mutations.imports.length, 0);
 });
 
+test("inflight item-key recovery rejects a conflicting existing hash tag", async () => {
+  const mock = makeMock();
+  const recovered = mock.addItem({ tags: [`games-sha256:${SHA_B}`] });
+  const context = makeRecordContext(mock, {
+    inflight: {
+      [SHA_A]: {
+        phase: "imported",
+        itemKey: recovered.key,
+        temporaryTitle: importer.temporaryTitleForSha(SHA_A),
+      },
+    },
+  });
+
+  await assert.rejects(
+    () => importer.importRecord(context, makeRecord(SHA_A)),
+    /conflicting GAMES hash tag/i,
+  );
+  assert.deepEqual(recovered.getTags(), [{ tag: `games-sha256:${SHA_B}` }]);
+  assert.equal(mock.mutations.itemSaves, 0);
+});
+
+test("temporary-title recovery rejects a conflicting existing hash tag", async () => {
+  const temporaryTitle = importer.temporaryTitleForSha(SHA_A);
+  const mock = makeMock();
+  const recovered = mock.addItem({ tags: [`games-sha256:${SHA_B}`] });
+  recovered.setField("title", temporaryTitle);
+  const context = makeRecordContext(mock, {
+    inflight: {
+      [SHA_A]: { phase: "before-import", temporaryTitle },
+    },
+  });
+
+  await assert.rejects(
+    () => importer.importRecord(context, makeRecord(SHA_A)),
+    /conflicting GAMES hash tag/i,
+  );
+  assert.deepEqual(recovered.getTags(), [{ tag: `games-sha256:${SHA_B}` }]);
+  assert.equal(mock.mutations.itemSaves, 0);
+});
+
 test("canary SHA selection processes only the selected record", async () => {
   const mock = makeMock();
   const records = [
@@ -771,6 +893,24 @@ test("canary SHA selection processes only the selected record", async () => {
   );
 });
 
+test("catalog validation rejects distinct SHA records sharing one existing key", async () => {
+  const mock = makeMock();
+  mock.addItem({ key: "DUPKEY01" });
+  await assert.rejects(
+    () => importer.run(mock.runOptions({
+      dryRun: true,
+      catalog: makeCatalog([
+        makeRecord(SHA_A, { existing_zotero_key: "DUPKEY01" }),
+        makeRecord(SHA_B, { existing_zotero_key: "DUPKEY01" }),
+      ]),
+    })),
+    /duplicate existing_zotero_key DUPKEY01/i,
+  );
+  assert.equal(mock.progressWrites.length, 0);
+  assert.equal(mock.mutations.itemSaves, 0);
+  assert.equal(mock.mutations.collectionSaves, 0);
+});
+
 test("the study-index note is created once and then reused", async () => {
   const mock = makeMock();
   const first = await importer.run(mock.runOptions({ dryRun: false }));
@@ -782,6 +922,24 @@ test("the study-index note is created once and then reused", async () => {
   assert.equal(notes.length, 1);
   assert.match(notes[0].note, /GAMES Series Curriculum/);
   assert.equal(notes[0].hasTag("GAMES Series Study Index"), true);
+});
+
+test("reusing the study-index note preserves unrelated collection memberships", async () => {
+  const mock = makeMock();
+  const extraCollection = mock.addCollection("Unrelated Collection");
+  const note = mock.addItem({
+    itemType: "note",
+    tags: ["GAMES Series Study Index"],
+    collections: [extraCollection.id],
+  });
+
+  await importer.run(mock.runOptions({ dryRun: false }));
+
+  const indexCollection = mock.db.collections.find(
+    (collection) => collection.name === "00 - Study Plan and Index",
+  );
+  assert.equal(note.collections.has(extraCollection.id), true);
+  assert.equal(note.collections.has(indexCollection.id), true);
 });
 
 test("deleted or duplicate study-index markers are hard failures", async () => {
@@ -837,6 +995,37 @@ test("live batches restore exact sync preference values and user-value state", a
   );
 });
 
+test("an initially false auto-sync preference is never toggled or restored", async () => {
+  const mock = makeMock({ initialAutoSync: false });
+  const before = cloneJSON(mock.prefSnapshot());
+  await importer.run(mock.runOptions({ dryRun: false }));
+
+  assert.deepEqual(mock.prefSnapshot(), before);
+  assert.deepEqual(mock.mutations.prefOperations, []);
+});
+
+test("a throwing auto-sync toggle is restored before surfacing its error", async () => {
+  const mock = makeMock({
+    prefThrowRules: [{
+      method: "set",
+      name: "sync.autoSync",
+      value: false,
+      message: "TOGGLE_FAILURE",
+    }],
+  });
+  const before = cloneJSON(mock.prefSnapshot());
+
+  await assert.rejects(
+    () => importer.run(mock.runOptions({ dryRun: false })),
+    /TOGGLE_FAILURE/,
+  );
+
+  assert.deepEqual(mock.prefSnapshot(), before);
+  assert.equal(mock.mutations.collectionSaves, 0);
+  assert.equal(mock.mutations.itemSaves, 0);
+  assert.equal(mock.mutations.imports.length, 0);
+});
+
 test("sync preferences are restored in finally after a top-level failure", async () => {
   const mock = makeMock({ extraRoots: 1 });
   const before = cloneJSON(mock.prefSnapshot());
@@ -847,6 +1036,79 @@ test("sync preferences are restored in finally after a top-level failure", async
   );
 
   assert.deepEqual(mock.prefSnapshot(), before);
+});
+
+test("a primary importer error survives all partial preference-restore failures", async () => {
+  const mock = makeMock({
+    extraRoots: 1,
+    prefThrowRules: [
+      {
+        method: "clear",
+        name: "sync.autoSync",
+        message: "RESTORE_AUTO_FAILURE",
+      },
+      {
+        method: "set",
+        name: "sync.reminder.autoSync.enabled",
+        value: "keep-enabled",
+        message: "RESTORE_ENABLED_FAILURE",
+      },
+    ],
+  });
+
+  let caught;
+  try {
+    await importer.run(mock.runOptions({ dryRun: false }));
+  } catch (error) {
+    caught = error;
+  }
+  assert.ok(caught);
+  assert.match(caught.message, /unique Graphics & Games collection/i);
+  assert.deepEqual(
+    caught.restorationErrors.map((error) => error.message),
+    ["RESTORE_AUTO_FAILURE", "RESTORE_ENABLED_FAILURE"],
+  );
+  assert.deepEqual(
+    mock.mutations.prefOperations.map(([method, name]) => [method, name]),
+    [
+      ["set", "sync.autoSync"],
+      ["clear", "sync.autoSync"],
+      ["set", "sync.reminder.autoSync.enabled"],
+      ["set", "sync.reminder.autoSync.lastDisplayed"],
+    ],
+  );
+});
+
+test("preference restoration failures surface when there is no primary error", async () => {
+  const mock = makeMock({
+    prefThrowRules: [{
+      method: "clear",
+      name: "sync.autoSync",
+      message: "RESTORE_ONLY_FAILURE",
+    }],
+  });
+
+  let caught;
+  try {
+    await importer.run(mock.runOptions({ dryRun: false }));
+  } catch (error) {
+    caught = error;
+  }
+  assert.ok(caught);
+  assert.match(caught.message, /Failed to restore sync preferences/i);
+  assert.deepEqual(
+    caught.restorationErrors.map((error) => error.message),
+    ["RESTORE_ONLY_FAILURE"],
+  );
+  assert.deepEqual(
+    mock.mutations.prefOperations.map(([method, name]) => [method, name]),
+    [
+      ["set", "sync.autoSync"],
+      ["clear", "sync.autoSync"],
+      ["set", "sync.reminder.autoSync.enabled"],
+      ["set", "sync.reminder.autoSync.lastDisplayed"],
+    ],
+  );
 });
 
 test("concurrent importer runs are rejected by a process-local lock", async () => {

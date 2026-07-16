@@ -467,6 +467,7 @@
           record,
           `Inflight Zotero item ${inflight.itemKey}`,
         );
+        rejectConflictingHashTags(existing, marker);
       } else {
         const temporaryTitle = inflight.temporaryTitle
           || temporaryTitleForSha(record.sha256);
@@ -484,6 +485,7 @@
             record,
             `Temporary import ${record.sha256}`,
           );
+          rejectConflictingHashTags(existing, marker);
           await updateInflight(context, record.sha256, {
             phase: "imported",
             temporaryTitle,
@@ -594,9 +596,13 @@
     }
 
     const note = existing || new context.Zotero.Item("note");
-    note.libraryID = context.libraryID;
+    if (existing) {
+      note.addToCollection(indexCollection.id);
+    } else {
+      note.libraryID = context.libraryID;
+      note.setCollections([indexCollection.id]);
+    }
     note.setNote(indexNoteHTML());
-    note.setCollections([indexCollection.id]);
     note.addTag("GAMES Series", 0);
     note.addTag(INDEX_NOTE_TAG, 0);
     await note.saveTx({ skipSelect: true });
@@ -625,6 +631,33 @@
     const normalized = filePath.replace(/[\\/]+$/, "");
     const index = Math.max(normalized.lastIndexOf("/"), normalized.lastIndexOf("\\"));
     return index > 0 ? normalized.slice(0, index) : ".";
+  }
+
+  function isAbsolutePath(filePath, environment) {
+    const runtime = nodeRuntime();
+    if (runtime) return runtime.path.isAbsolute(filePath);
+    const PathUtils = environment.PathUtils || (root && root.PathUtils);
+    if (PathUtils && typeof PathUtils.isAbsolute === "function") {
+      return PathUtils.isAbsolute(filePath);
+    }
+    return filePath.startsWith("/")
+      || /^[A-Za-z]:[\\/]/.test(filePath)
+      || filePath.startsWith("\\\\");
+  }
+
+  async function validateDefaultProgressTarget(filePath, environment) {
+    if (
+      typeof filePath !== "string"
+      || !filePath.trim()
+      || !isAbsolutePath(filePath, environment)
+    ) {
+      throw new Error("progressPath must be a non-empty absolute path");
+    }
+    const directory = parentDirectory(filePath);
+    const exists = environment.fileExists || defaultFileExists(environment);
+    if (!(await exists(directory))) {
+      throw new Error(`Progress parent directory does not exist: ${directory}`);
+    }
   }
 
   async function sha256File(filePath, environment) {
@@ -725,12 +758,43 @@
   }
 
   function restoreSyncPreferences(Zotero, snapshots) {
-    if (!snapshots) return;
+    if (!snapshots) return [];
+    const errors = [];
     const autoSync = snapshots.find((snapshot) => snapshot.name === "sync.autoSync");
-    if (autoSync) restoreOnePreference(Zotero, autoSync);
-    for (const snapshot of snapshots) {
-      if (snapshot.name !== "sync.autoSync") restoreOnePreference(Zotero, snapshot);
+    if (autoSync) {
+      try {
+        restoreOnePreference(Zotero, autoSync);
+      } catch (error) {
+        errors.push(error);
+      }
     }
+    for (const snapshot of snapshots) {
+      if (snapshot.name === "sync.autoSync") continue;
+      try {
+        restoreOnePreference(Zotero, snapshot);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    return errors;
+  }
+
+  function restorationAggregate(errors) {
+    const message = `Failed to restore sync preferences (${errors.length} error(s))`;
+    const aggregate = typeof AggregateError === "function"
+      ? new AggregateError(errors, message)
+      : new Error(message);
+    aggregate.restorationErrors = errors;
+    return aggregate;
+  }
+
+  function attachRestorationErrors(primaryError, errors) {
+    const error = primaryError instanceof Error
+      ? primaryError
+      : new Error(String(primaryError));
+    error.restorationErrors = errors;
+    error.restorationError = restorationAggregate(errors);
+    return error;
   }
 
   function validateCatalog(catalog) {
@@ -738,12 +802,23 @@
       throw new Error("Catalog must contain a documents array");
     }
     const seen = new Set();
+    const seenExistingKeys = new Map();
     const documents = catalog.documents.map((input) => validateRecord({ ...input }));
     for (const record of documents) {
       if (seen.has(record.sha256)) {
         throw new Error(`Catalog contains duplicate SHA-256 ${record.sha256}`);
       }
       seen.add(record.sha256);
+      if (record.existing_zotero_key) {
+        const previousSha = seenExistingKeys.get(record.existing_zotero_key);
+        if (previousSha) {
+          throw new Error(
+            "Catalog contains duplicate existing_zotero_key "
+            + `${record.existing_zotero_key} for ${previousSha} and ${record.sha256}`,
+          );
+        }
+        seenExistingKeys.set(record.existing_zotero_key, record.sha256);
+      }
       if (!COURSE_COLLECTIONS.includes(record.course)) {
         throw new Error(`Catalog contains unsupported course ${record.course}`);
       }
@@ -789,6 +864,10 @@
       if (selectedDocuments.length !== 1) {
         throw new Error(`Canary SHA-256 was not found exactly once: ${onlySha256}`);
       }
+    }
+
+    if (!options.progressWriter) {
+      await validateDefaultProgressTarget(options.progressPath, environment);
     }
 
     const progressReader = options.progressReader
@@ -846,12 +925,26 @@
     };
 
     let syncSnapshot = null;
-    if (!dryRun) {
-      syncSnapshot = snapshotSyncPreferences(Zotero);
-      Zotero.Prefs.set("sync.autoSync", false);
-    }
-
+    let syncToggleAttempted = false;
+    let primaryError = null;
+    let restorationErrors = [];
+    let outcome = null;
     try {
+      // This is both the initial restart journal and the last writability check.
+      // It must succeed before any Zotero item, collection, note, or preference
+      // mutation occurs.
+      await persist();
+      if (!dryRun) {
+        syncSnapshot = snapshotSyncPreferences(Zotero);
+        const autoSync = syncSnapshot.find(
+          (snapshot) => snapshot.name === "sync.autoSync",
+        );
+        if (autoSync && autoSync.value === true) {
+          syncToggleAttempted = true;
+          Zotero.Prefs.set("sync.autoSync", false);
+        }
+      }
+
       requireRootCollection(context);
       const basePath = [ROOT_COLLECTION, CURRICULUM_COLLECTION];
       await ensureCollectionPath(context, basePath);
@@ -884,10 +977,25 @@
       }
       report.complete = true;
       await persist();
-      return report;
+      outcome = report;
+    } catch (error) {
+      primaryError = error;
     } finally {
-      if (!dryRun) restoreSyncPreferences(Zotero, syncSnapshot);
+      if (syncToggleAttempted) {
+        restorationErrors = restoreSyncPreferences(Zotero, syncSnapshot);
+      }
     }
+
+    if (primaryError) {
+      if (restorationErrors.length) {
+        throw attachRestorationErrors(primaryError, restorationErrors);
+      }
+      throw primaryError;
+    }
+    if (restorationErrors.length) {
+      throw restorationAggregate(restorationErrors);
+    }
+    return outcome;
   }
 
   async function run(options = {}) {
