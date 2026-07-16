@@ -248,6 +248,58 @@ class CatalogTests(unittest.TestCase):
             requests,
         )
 
+    def test_zotero_sha_match_ignores_renamed_file_and_unreliable_api_length(self):
+        for enclosure_length in (None, 1):
+            with self.subTest(enclosure_length=enclosure_length):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = make_fixture(Path(directory))
+                    catalog_file = (
+                        root
+                        / "raw"
+                        / "games-courses"
+                        / "assets"
+                        / "games101"
+                        / "GAMES101_Lecture_01.pdf"
+                    )
+                    renamed_file = root / "zotero-storage" / "renamed-reading.pdf"
+                    write_file(renamed_file, catalog_file.read_bytes())
+                    enclosure = {
+                        "href": renamed_file.resolve().as_uri(),
+                        "title": renamed_file.name,
+                    }
+                    if enclosure_length is not None:
+                        enclosure["length"] = enclosure_length
+                    collections = [
+                        {
+                            "key": "GAMES123",
+                            "data": {"name": "Graphics & Games"},
+                        }
+                    ]
+                    attachments = [
+                        {
+                            "key": "RENAMED1",
+                            "data": {
+                                "filename": renamed_file.name,
+                                "linkMode": "imported_file",
+                            },
+                            "links": {"enclosure": enclosure},
+                        }
+                    ]
+                    with serve_zotero(collections, attachments) as (
+                        base_url,
+                        _requests,
+                    ):
+                        catalog = MODULE.build_catalog(root, base_url)
+
+                self.assertEqual(catalog["zotero"]["existing_zotero_matches"], 1)
+                self.assertEqual(catalog["zotero"]["new_imports"], 2)
+                matched = next(
+                    row
+                    for row in catalog["documents"]
+                    if row["course"] == "GAMES101"
+                )
+                self.assertEqual(matched["existing_zotero_key"], "RENAMED1")
+
     def test_zotero_matching_requires_a_unique_graphics_and_games_collection(self):
         collections = [
             {"key": "GAMES123", "data": {"name": "Graphics & Games"}},

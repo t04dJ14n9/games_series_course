@@ -268,7 +268,6 @@ def _path_from_file_url(url: str) -> Path | None:
 def _augment_zotero_matches(
     documents: list[dict[str, object]], base_url: str
 ) -> dict[str, object]:
-    by_size: set[int] = {int(row["size_bytes"]) for row in documents}
     expected_names: dict[str, set[str]] = defaultdict(set)
     for row in documents:
         digest = str(row["sha256"])
@@ -299,9 +298,6 @@ def _augment_zotero_matches(
         if not isinstance(filename, str):
             filename = path.name
         expected_for_name = expected_names.get(Path(filename).name.casefold(), set())
-        length = enclosure.get("length")
-        if length not in by_size and not expected_for_name:
-            continue
         digest = sha256_file(path)
         key = item.get("key") or data.get("key")
         if digest in catalog_hashes and isinstance(key, str):
