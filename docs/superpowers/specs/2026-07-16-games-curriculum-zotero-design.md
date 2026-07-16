@@ -47,8 +47,8 @@ document count.
 - The archive contains 333 document paths: 301 PDF, 31 PPTX, and one DOCX.
 - Four preserved GAMES203 `.pdf` paths are invalid HTTP response bodies. Valid
   recovered replacements exist and take precedence.
-- The remaining 329 valid paths collapse to 317 unique SHA-256 documents after
-  removing sixteen duplicate copies.
+- The remaining 329 valid paths collapse to 313 unique SHA-256 documents across
+  fourteen duplicate groups after removing sixteen redundant copies.
 - Zotero 9.0.6 is running with its local API and Connector available.
 - Zotero already holds exactly 22 imported GAMES101 lecture PDFs. They must be
   reused and organized, not copied again.
@@ -188,10 +188,11 @@ copy textbook or slide text.
 Completion requires all of the following evidence:
 
 1. Catalog tests pass and the real catalog reports 329 valid paths, four
-   invalid paths, sixteen redundant copies, and 317 unique documents.
+   invalid paths, fourteen duplicate groups, sixteen redundant copies, and 313
+   unique documents.
 2. Every catalog record points to a present file whose size and SHA-256 match.
 3. Zotero contains the full collection hierarchy.
-4. Exactly 317 unique course-document hashes are represented in those
+4. Exactly 313 unique course-document hashes are represented in those
    collections; the original 22 GAMES101 item keys remain present.
 5. Every stored attachment resolves to an existing local Zotero file.
 6. The import report has no failed records and a second dry run plans zero new
