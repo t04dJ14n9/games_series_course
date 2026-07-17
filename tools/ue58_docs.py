@@ -15,6 +15,8 @@ _LEGACY_DOCUMENTATION_PREFIX = "/documentation/unreal-engine/"
 _HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _BLOCKED_TAGS = frozenset({"nav", "footer", "button"})
 _NON_RENDERED_TAGS = frozenset({"script", "style", "template"})
+_CHROME_CONTAINERS = frozenset({"aside", "div"})
+_CHROME_MARKERS = frozenset({"account", "cookie", "consent", "feedback", "locale", "navigation"})
 _FEATURE_LABELS = {
     "experimental": "Experimental",
     "beta": "Beta",
@@ -43,6 +45,7 @@ class ExtractedPage:
     official_links: tuple[OfficialLink, ...]
     feature_labels: tuple[str, ...]
     content_sha256: str
+    warning_facts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -141,13 +144,21 @@ def _validate_curation(row: object, page: ExtractedPage, curation: CurationRecor
             _require_safe(normalised, "technical_sections")
             if _contains_source_prose(normalised, source_paragraphs, source_sequence):
                 raise ValueError("technical_sections must not reproduce source prose")
-    if page.feature_labels and not curation.constraints:
-        raise ValueError("constraints are required when feature labels are present")
+    if (page.feature_labels or page.warning_facts) and not curation.constraints:
+        raise ValueError("constraints are required when source warnings are present")
     for constraint in curation.constraints:
         _require_safe(constraint, "constraints")
+    for warning in page.warning_facts:
+        if any(_contradicts_warning(warning, constraint) for constraint in curation.constraints):
+            raise ValueError(f"constraints contradict source warning: {warning}")
+        if not any(_covers_warning(warning, constraint) for constraint in curation.constraints):
+            raise ValueError(f"constraints must preserve source warning: {warning}")
     source_commands = set(page.code_blocks)
     for command in curation.commands:
-        if not command.label or not command.language or command.text not in source_commands:
+        if (
+            not command.label or not command.text.strip() or command.text not in source_commands
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,31}", command.language)
+        ):
             raise ValueError("commands must be labelled exact extracted code blocks")
         _require_safe(command.label, "commands")
         _require_safe(command.text, "commands")
@@ -155,6 +166,36 @@ def _validate_curation(row: object, page: ExtractedPage, curation: CurationRecor
     for url in curation.related_official_urls:
         if url not in official_urls:
             raise ValueError("related_official_urls must be extracted official links")
+
+
+def _covers_warning(warning: str, constraint: str) -> bool:
+    text = constraint.casefold()
+    if warning.startswith("platform: "):
+        return warning.partition(": ")[2] in text
+    if warning == "opt-in":
+        return "opt-in" in text or "opt in" in text
+    if warning == "compatibility":
+        return "compatib" in text
+    if warning == "Use caution when shipping":
+        return "caution" in text
+    return warning.casefold() in text
+
+
+def _contradicts_warning(warning: str, constraint: str) -> bool:
+    text = constraint.casefold()
+    if warning.startswith("platform: "):
+        platform = re.escape(warning.partition(": ")[2])
+        return bool(re.search(
+            rf"(?:not|without)\s+{platform}\b|{platform}\s+(?:is\s+)?(?:not\s+)?(?:unsupported|incompatible)",
+            text,
+        ))
+    if warning == "opt-in":
+        return bool(re.search(r"(?:not\s+opt[ -]in|always enabled|automatically enabled)", text))
+    if warning == "compatibility":
+        return "incompatible" in text or "not compatible" in text
+    if warning == "Use caution when shipping":
+        return "no caution" in text or "safe to ship" in text
+    return bool(re.search(rf"(?:not\s+|non-){re.escape(warning.casefold())}\b", text))
 
 
 def _contains_source_prose(note: str, source_paragraphs: set[str], source_sequence: str) -> bool:
@@ -343,10 +384,12 @@ class _DocumentParser(HTMLParser):
         self._stack: list[str] = []
         self._main_depth: int | None = None
         self._blocked_depth = 0
+        self._blocked_opening_depths: set[int] = set()
         self._non_rendered_depth = 0
         self._collectors: list[tuple[str, list[str]]] = []
         self._anchors: list[tuple[str | None, list[str]]] = []
         self._version_collectors: list[tuple[int, list[str]]] = []
+        self._visible_times: list[tuple[int, str, list[str]]] = []
         self._in_title = False
         self._title_parts: list[str] = []
         self.title = ""
@@ -378,12 +421,17 @@ class _DocumentParser(HTMLParser):
             self._title_parts = []
         if tag == "main" and self._main_depth is None:
             self._main_depth = len(self._stack)
-        if self._main_depth is not None and tag in _BLOCKED_TAGS:
+        if self._main_depth is not None and (
+            tag in _BLOCKED_TAGS or _is_chrome_container(tag, attrs_map)
+        ):
             self._blocked_depth += 1
+            self._blocked_opening_depths.add(len(self._stack))
         if self._main_depth is not None and tag in _NON_RENDERED_TAGS:
             self._non_rendered_depth += 1
 
-        self._capture_metadata(tag, attrs_map)
+        self._capture_metadata(tag, attrs_map, self.in_main)
+        if tag == "time" and self.in_main:
+            self._visible_times.append((len(self._stack), attrs_map.get("datetime", "").strip(), []))
         if tag == "script" and attrs_map.get("type", "").casefold() == "application/ld+json":
             self._json_ld_parts = []
 
@@ -433,8 +481,11 @@ class _DocumentParser(HTMLParser):
             self._capture_json_ld("".join(self._json_ld_parts))
             self._json_ld_parts = None
 
-        if self._main_depth is not None and tag in _BLOCKED_TAGS and self._blocked_depth:
+        self._finish_visible_time(len(self._stack))
+
+        if len(self._stack) in self._blocked_opening_depths and self._blocked_depth:
             self._blocked_depth -= 1
+            self._blocked_opening_depths.remove(len(self._stack))
         if self._main_depth is not None and tag in _NON_RENDERED_TAGS and self._non_rendered_depth:
             self._non_rendered_depth -= 1
         if tag == "main" and self._main_depth == len(self._stack):
@@ -452,6 +503,8 @@ class _DocumentParser(HTMLParser):
             for _, parts in self._collectors:
                 parts.append(data)
             for _, parts in self._anchors:
+                parts.append(data)
+            for _, _, parts in self._visible_times:
                 parts.append(data)
             self.visible_text.append(data)
         if self._non_rendered_depth == 0:
@@ -475,16 +528,21 @@ class _DocumentParser(HTMLParser):
             if value:
                 self.version_selector_values.append(value)
 
-    def _capture_metadata(self, tag: str, attrs: dict[str, str]) -> None:
+    def _finish_visible_time(self, closing_depth: int) -> None:
+        if not self._visible_times:
+            return
+        opening_depth, datetime_value, parts = self._visible_times[-1]
+        if closing_depth == opening_depth:
+            self._visible_times.pop()
+            if not self.published:
+                self.published = _visible_date(datetime_value or _normalise("".join(parts)))
+
+    def _capture_metadata(self, tag: str, attrs: dict[str, str], visible: bool) -> None:
         if tag == "meta":
             label = " ".join(attrs.get(key, "") for key in ("name", "property", "itemprop")).casefold()
             value = attrs.get("content", "").strip()
             if "version" in label and value:
                 self.metadata_versions.append(value)
-            if "publish" in label and value and not self.published:
-                self.published = value
-        elif tag == "time" and not self.published:
-            self.published = attrs.get("datetime", "").strip()
 
     def _capture_json_ld(self, text: str) -> None:
         try:
@@ -495,12 +553,44 @@ class _DocumentParser(HTMLParser):
             value = mapping.get("version")
             if isinstance(value, str):
                 self.metadata_versions.append(value)
-            if not self.published:
-                for key in ("datePublished", "dateModified"):
-                    candidate = mapping.get(key)
-                    if isinstance(candidate, str):
-                        self.published = candidate
-                        break
+
+
+def _is_chrome_container(tag: str, attrs: dict[str, str]) -> bool:
+    if tag not in _CHROME_CONTAINERS:
+        return False
+    marker_text = " ".join(
+        attrs.get(key, "") for key in ("class", "id", "data-testid", "data-test", "aria-label")
+    ).casefold()
+    return any(marker in marker_text for marker in _CHROME_MARKERS)
+
+
+def _warning_facts(paragraphs: Iterable[str], labels: Iterable[str]) -> tuple[str, ...]:
+    facts: list[str] = []
+    for paragraph in paragraphs:
+        lowered = paragraph.casefold()
+        if any(token in lowered for token in ("platform", "supported", "support", "only")):
+            for platform in ("windows", "linux", "macos", "mac", "ios", "android", "playstation", "xbox"):
+                if re.search(rf"\b{platform}\b", lowered):
+                    facts.append(f"platform: {platform}")
+        if "opt-in" in lowered or "opt in" in lowered:
+            facts.append("opt-in")
+        if "compatib" in lowered:
+            facts.append("compatibility")
+    facts.extend(labels)
+    return tuple(dict.fromkeys(facts))
+
+
+def _visible_date(value: str) -> str:
+    """Retain only an actual date visible to readers; otherwise render Unknown."""
+    value = value.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:[T ][0-9:.+-]+)?", value):
+        return value
+    month = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    if re.search(rf"\b{month}\s+\d{{1,2}},?\s+\d{{4}}\b", value, re.IGNORECASE):
+        return value
+    if re.search(rf"\b\d{{1,2}}\s+{month}\s+\d{{4}}\b", value, re.IGNORECASE):
+        return value
+    return ""
 
 
 def _mappings(value: object) -> Iterable[dict[str, object]]:
@@ -559,6 +649,7 @@ def extract_page(html_text: str, requested_url: str) -> ExtractedPage:
         official_links=tuple(official_links),
         feature_labels=tuple(labels),
         content_sha256=sha256(fingerprint.encode("utf-8")).hexdigest(),
+        warning_facts=_warning_facts(parser.paragraphs, labels),
     )
 
 

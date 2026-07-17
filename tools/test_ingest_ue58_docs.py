@@ -829,3 +829,101 @@ class ExtractionTests(unittest.TestCase):
             "https://dev.epicgames.com/documentation/en-us/unreal-engine/example",
         )
         self.assertEqual(page.paragraphs, ("Visible content.",))
+
+    def test_excludes_chrome_subtrees_inside_main_from_content_and_hash(self):
+        clean = MODULE.extract_page(
+            "<title>Example | Unreal Engine 5.8 Documentation</title><main>"
+            "<h1>Example</h1><p>Retained article text.</p></main>", DEDICATED_SERVER_URL,
+        )
+        page = MODULE.extract_page(
+            "<title>Example | Unreal Engine 5.8 Documentation</title><main>"
+            "<aside data-testid='cookie-consent'><h2>Cookie settings</h2><p>Cookie body.</p><pre>cookie-code</pre></aside>"
+            "<div class='account-feedback locale-selector'><h2>Account</h2><p>Account body.</p><pre>account-code</pre></div>"
+            "<h1>Example</h1><p>Retained article text.</p></main>", DEDICATED_SERVER_URL,
+        )
+        self.assertEqual(page.headings, clean.headings)
+        self.assertEqual(page.paragraphs, clean.paragraphs)
+        self.assertEqual(page.code_blocks, ())
+        self.assertEqual(page.content_sha256, clean.content_sha256)
+
+    def test_uses_only_visible_time_for_published_date(self):
+        page = MODULE.extract_page(
+            "<title>Example | Unreal Engine 5.8 Documentation</title>"
+            "<meta name='datePublished' content='1999-01-01'>"
+            "<script type='application/ld+json'>{\"datePublished\": \"2000-01-01\"}</script>"
+            "<time datetime='2001-01-01'></time><main><h1>Example</h1>"
+            "<time datetime='2026-07-17'>July 17, 2026</time></main>", DEDICATED_SERVER_URL,
+        )
+        self.assertEqual(page.published, "2026-07-17")
+
+    def test_uses_visible_time_text_when_datetime_is_absent(self):
+        page = MODULE.extract_page(
+            "<title>Example | Unreal Engine 5.8 Documentation</title><main><h1>Example</h1>"
+            "<time>July 17, 2026</time></main>", DEDICATED_SERVER_URL,
+        )
+        self.assertEqual(page.published, "July 17, 2026")
+
+    def test_treats_a_visible_non_date_time_as_unknown(self):
+        page = MODULE.extract_page(
+            "<title>Example | Unreal Engine 5.8 Documentation</title><main><h1>Example</h1>"
+            "<time>Updated recently</time></main>", DEDICATED_SERVER_URL,
+        )
+        self.assertEqual(page.published, "")
+
+    def test_extracts_warning_facts_from_visible_source_content(self):
+        page = MODULE.extract_page(
+            "<title>Warnings | Unreal Engine 5.8 Documentation</title><main><h1>Warnings</h1>"
+            "<p>Windows is the only supported platform.</p><p>This feature is opt-in.</p>"
+            "<p>Clients and servers must use compatible builds.</p><p>Experimental: use caution when shipping.</p>"
+            "</main>", DEDICATED_SERVER_URL,
+        )
+        self.assertEqual(
+            page.warning_facts,
+            ("platform: windows", "opt-in", "compatibility", "Experimental", "Use caution when shipping"),
+        )
+
+
+class CurationSafetyTests(unittest.TestCase):
+    def test_requires_constraints_for_every_extracted_warning_and_rejects_contradiction(self):
+        page = MODULE.ExtractedPage(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Warnings | Unreal Engine 5.8 Documentation",
+            "5.8", "fixture", "", ("Warnings", "Build"), (), (), (), ("Experimental",), "fixture",
+            ("platform: windows", "opt-in", "compatibility", "Experimental"),
+        )
+        for constraints in (
+            ("Windows is supported.",),
+            ("Windows is unsupported; the feature is opt-in, compatible builds are required, and it is experimental.",),
+        ):
+            with self.subTest(constraints=constraints):
+                curation = MODULE.CurationRecord(
+                    DEDICATED_SERVER_URL, (MODULE.CuratedSection("Build", ("Apply the reviewed deployment policy.",)),),
+                    (), constraints, (),
+                )
+                with self.assertRaisesRegex(ValueError, "constraints (?:must preserve|contradict)"):
+                    MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
+
+    def test_accepts_constraints_that_cover_every_extracted_warning(self):
+        page = MODULE.ExtractedPage(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Warnings | Unreal Engine 5.8 Documentation",
+            "5.8", "fixture", "", ("Warnings", "Build"), (), (), (), ("Experimental",), "fixture",
+            ("platform: windows", "opt-in", "compatibility", "Experimental"),
+        )
+        curation = MODULE.CurationRecord(
+            DEDICATED_SERVER_URL, (MODULE.CuratedSection("Build", ("Apply the reviewed deployment policy.",)),), (),
+            ("Use the supported Windows platform.", "This workflow is opt-in.", "Use compatible client and server builds.", "Treat it as experimental."), (),
+        )
+        self.assertIn("supported Windows", MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17"))
+
+    def test_rejects_unsafe_or_empty_command_fences(self):
+        page = MODULE.ExtractedPage(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Example | Unreal Engine 5.8 Documentation",
+            "5.8", "fixture", "", ("Example", "Build"), (), ("command", ""), (), (), "fixture",
+        )
+        for language, text in (("shell\n```\ninjected", "command"), ("shell fence", "command"), ("", "command"), ("shell", "")):
+            with self.subTest(language=language, text=text):
+                curation = MODULE.CurationRecord(
+                    DEDICATED_SERVER_URL, (MODULE.CuratedSection("Build", ("A reviewed note.",)),),
+                    (MODULE.CuratedCommand("Run", language, text),), (), (),
+                )
+                with self.assertRaisesRegex(ValueError, "commands"):
+                    MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
