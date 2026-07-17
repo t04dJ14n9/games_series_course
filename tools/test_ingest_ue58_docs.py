@@ -520,7 +520,7 @@ class RawRecordTests(unittest.TestCase):
 
         self.assertEqual(manifest["records"][0].get("id"), "dedicated-server-setup")
 
-    def test_manifest_uses_scope_category_order_and_retains_fetched_gap_hash(self):
+    def test_manifest_uses_scope_category_order(self):
         mismatch = INGEST.DiscoveryRow(
             WRONG_VERSION_URL, WRONG_VERSION_URL, "Example", "Network Multiplayer Programming",
             "taxonomy", None, 0, "version_mismatch", "fixture", "5.7", "fixture",
