@@ -291,6 +291,11 @@ class RawRecordTests(unittest.TestCase):
             )
 
             first = subprocess.run(command, capture_output=True, text=True, check=False)
+            expected_manifest = (
+                repository / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+            )
+            self.assertTrue(expected_manifest.is_file())
+            self.assertFalse((repository / "source-manifest.json").exists())
             second = subprocess.run(command, capture_output=True, text=True, check=False)
 
             self.assertEqual(first.returncode, 0, first.stderr)

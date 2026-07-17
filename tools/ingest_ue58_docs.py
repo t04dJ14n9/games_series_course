@@ -753,7 +753,18 @@ def _generated_files(generated_dir: Path) -> tuple[Path, ...]:
 def install_raw_tree(generated_dir: Path, repository_root: Path) -> tuple[Path, ...]:
     """Install a complete generated tree only when every destination is absent."""
     files = _generated_files(generated_dir)
-    destinations = tuple(repository_root / source.relative_to(generated_dir) for source in files)
+    generated_manifest = generated_dir / "source-manifest.json"
+    installed_manifest = Path(
+        "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+    )
+    destinations = tuple(
+        repository_root / (
+            installed_manifest
+            if source == generated_manifest
+            else source.relative_to(generated_dir)
+        )
+        for source in files
+    )
     existing = tuple(destination for destination in destinations if destination.exists() or destination.is_symlink())
     if existing:
         raise FileExistsError(f"refusing to overwrite existing raw record: {existing[0]}")
