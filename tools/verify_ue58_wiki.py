@@ -51,8 +51,8 @@ FORBIDDEN_CONTENT = (
     "tmp/ue58-docs",
     "data:image",
 )
-MARKDOWN_LINK = re.compile(r"(?<!\!)\[[^\]]*\]\(([^)]+)\)")
-URL = re.compile(r"https?://[^\s<>)\]]+")
+MARKDOWN_LINK = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+URL = re.compile(r"https?://[^\s<>)\]]+", re.IGNORECASE)
 
 
 def _read_json(path: Path) -> tuple[dict[str, object] | None, list[str]]:
@@ -84,7 +84,11 @@ def _is_epic_documentation_url(value: object) -> bool:
     if not isinstance(value, str):
         return False
     parsed = urlparse(value)
-    return parsed.scheme == "https" and parsed.netloc == "dev.epicgames.com" and parsed.path.startswith("/documentation/")
+    return (
+        parsed.scheme.casefold() == "https"
+        and parsed.netloc.casefold() == "dev.epicgames.com"
+        and parsed.path.startswith("/documentation/")
+    )
 
 
 def _safe_relative(value: object) -> bool:
@@ -183,6 +187,16 @@ def validate_manifest(root: Path) -> list[str]:
     records = _records(payload)
     if len(records) != len(records_value):
         issues.append("source manifest records must contain only objects")
+    expected_ingested = payload.get("expected_ingested_records", 32)
+    if type(expected_ingested) is not int or expected_ingested < 1:
+        issues.append("source manifest expected_ingested_records must be a positive integer")
+    else:
+        actual_ingested = sum(record.get("status") == "ingested" for record in records)
+        if actual_ingested != expected_ingested:
+            issues.append(
+                "source manifest ingested record count must be "
+                f"{expected_ingested}, found {actual_ingested}"
+            )
     ids: list[str] = []
     for number, record in enumerate(records, start=1):
         identifier = record.get("id")
@@ -463,7 +477,8 @@ def main(argv: list[str] | None = None) -> int:
     assert payload is not None
     print(
         "UE 5.8 dedicated-server wiki: PASS "
-        f"({len(_records(payload))} ingested sources, 9 categories, 7 articles)"
+        f"({sum(record.get('status') == 'ingested' for record in _records(payload))} "
+        "ingested sources, 9 categories, 7 articles)"
     )
     return 0
 

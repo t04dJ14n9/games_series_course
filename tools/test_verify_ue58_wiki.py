@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import shutil
@@ -140,7 +142,7 @@ class FixtureRepository:
 
     def _build(self) -> None:
         records = []
-        for index, category in enumerate(CATEGORIES):
+        for index, category in enumerate(CATEGORIES + ["Basics"]):
             article = article_path(ARTICLES[index % len(ARTICLES)])
             raw_path = f"raw/unreal-engine/ue58-dedicated-server/fixture-{index}.md"
             source = f"https://dev.epicgames.com/documentation/en-us/unreal-engine/fixture-{index}"
@@ -170,6 +172,7 @@ class FixtureRepository:
             "seed_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine",
             "required_categories": CATEGORIES,
             "summary": {"records": len(records), "rendered": len(records), "status_counts": {"ingested": len(records)}},
+            "expected_ingested_records": len(records),
             "records": records,
         }
         manifest_path = self.root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
@@ -274,6 +277,17 @@ def mutate(name: str) -> Path:
     elif name == "escape_root":
         path = root / article_path(ARTICLES[0])
         path.write_text(path.read_text(encoding="utf-8") + "\n[escape](../../../../outside.md)\n", encoding="utf-8")
+    elif name == "external_url":
+        path = root / "raw/unreal-engine/ue58-dedicated-server/fixture-0.md"
+        path.write_text(path.read_text(encoding="utf-8") + "\nHTTPS://example.invalid/not-allowed\n", encoding="utf-8")
+    elif name == "missing_image":
+        path = root / article_path(ARTICLES[0])
+        path.write_text(path.read_text(encoding="utf-8") + "\n![missing](missing.png)\n", encoding="utf-8")
+    elif name == "remove_record_preserves_categories":
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["records"].pop()
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
     elif name == "remove_index":
         path = root / "wiki/index.md"
         path.write_text("\n".join(path.read_text(encoding="utf-8").splitlines()[:-1]) + "\n", encoding="utf-8")
@@ -335,6 +349,36 @@ class VerifierTests(unittest.TestCase):
 
     def test_relative_links_cannot_escape_repository_root(self):
         self.assertHasIssue(mutate("escape_root"), "wiki link escapes repository root")
+
+    def test_raw_external_urls_are_case_insensitive(self):
+        self.assertHasIssue(mutate("external_url"), "non-Epic external URL")
+
+    def test_relative_markdown_image_links_must_resolve(self):
+        self.assertHasIssue(mutate("missing_image"), "broken wiki link")
+
+    def test_manifest_requires_declared_ingested_record_count(self):
+        self.assertHasIssue(mutate("remove_record_preserves_categories"), "ingested record count")
+
+    def test_cli_pass_count_uses_only_ingested_records(self):
+        with fixture_repository() as root:
+            manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            payload["records"].append({
+                "id": "excluded-fixture",
+                "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/excluded-fixture",
+                "category": "",
+                "scope_reason": "explicit_companion",
+                "status": "excluded",
+                "title": "Excluded fixture",
+                "ue_version": "5.8",
+                "version_evidence": "fixture",
+                "wiki_consumers": [],
+            })
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(MODULE.main(["--root", str(root)]), 0)
+            self.assertIn("(10 ingested sources, 9 categories, 7 articles)", output.getvalue())
 
     def test_index_and_log_contracts_fail_when_missing(self):
         self.assertHasIssue(mutate("remove_index"), "missing index entry")
