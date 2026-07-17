@@ -18,6 +18,7 @@ MANIFEST_PATH = Path("raw/unreal-engine/ue58-dedicated-server-source-manifest.js
 RAW_DIRECTORY = Path("raw/unreal-engine/ue58-dedicated-server")
 WIKI_DIRECTORY = Path("wiki/unreal-engine")
 UPDATED = "2026-07-17"
+LIVE_INGESTED_RECORDS = 32
 REQUIRED_CATEGORIES = (
     "Basics",
     "Managing Sessions",
@@ -74,6 +75,11 @@ def _manifest(root: Path) -> tuple[dict[str, object] | None, list[str]]:
 def _records(payload: dict[str, object]) -> list[dict[str, object]]:
     records = payload.get("records")
     return [record for record in records if isinstance(record, dict)] if isinstance(records, list) else []
+
+
+def ingested_record_count(payload: dict[str, object]) -> int:
+    """Count accepted source records without trusting manifest summary fields."""
+    return sum(record.get("status") == "ingested" for record in _records(payload))
 
 
 def _sha256(path: Path) -> str:
@@ -167,7 +173,7 @@ def _raw_links(root: Path, article_path: Path, text: str) -> set[str]:
     return links
 
 
-def validate_manifest(root: Path) -> list[str]:
+def _validate_manifest(root: Path, expected_ingested_records: int) -> list[str]:
     """Validate the immutable manifest shape and its declared source boundary."""
     payload, issues = _manifest(root)
     if payload is None:
@@ -187,16 +193,12 @@ def validate_manifest(root: Path) -> list[str]:
     records = _records(payload)
     if len(records) != len(records_value):
         issues.append("source manifest records must contain only objects")
-    expected_ingested = payload.get("expected_ingested_records", 32)
-    if type(expected_ingested) is not int or expected_ingested < 1:
-        issues.append("source manifest expected_ingested_records must be a positive integer")
-    else:
-        actual_ingested = sum(record.get("status") == "ingested" for record in records)
-        if actual_ingested != expected_ingested:
-            issues.append(
-                "source manifest ingested record count must be "
-                f"{expected_ingested}, found {actual_ingested}"
-            )
+    actual_ingested = ingested_record_count(payload)
+    if actual_ingested != expected_ingested_records:
+        issues.append(
+            "source manifest ingested record count must be "
+            f"{expected_ingested_records}, found {actual_ingested}"
+        )
     ids: list[str] = []
     for number, record in enumerate(records, start=1):
         identifier = record.get("id")
@@ -231,6 +233,11 @@ def validate_manifest(root: Path) -> list[str]:
             if not isinstance(record.get("version_evidence"), str) or not record["version_evidence"].strip():
                 issues.append(f"{label} has empty version evidence")
     return issues
+
+
+def validate_manifest(root: Path) -> list[str]:
+    """Validate the canonical live manifest, which always contains 32 sources."""
+    return _validate_manifest(root, LIVE_INGESTED_RECORDS)
 
 
 def validate_raw_records(root: Path) -> list[str]:
@@ -453,14 +460,18 @@ def validate_publication_boundary(root: Path) -> list[str]:
     return issues
 
 
-def validate(root: Path) -> list[str]:
-    """Return stable, human-readable contract failures for ``root``."""
+def _validate(root: Path, expected_ingested_records: int) -> list[str]:
     return sorted(set(
-        validate_manifest(root)
+        _validate_manifest(root, expected_ingested_records)
         + validate_raw_records(root)
         + validate_wiki(root)
         + validate_publication_boundary(root)
     ))
+
+
+def validate(root: Path) -> list[str]:
+    """Return stable, human-readable contract failures for ``root``."""
+    return _validate(root, LIVE_INGESTED_RECORDS)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -477,7 +488,7 @@ def main(argv: list[str] | None = None) -> int:
     assert payload is not None
     print(
         "UE 5.8 dedicated-server wiki: PASS "
-        f"({sum(record.get('status') == 'ingested' for record in _records(payload))} "
+        f"({ingested_record_count(payload)} "
         "ingested sources, 9 categories, 7 articles)"
     )
     return 0

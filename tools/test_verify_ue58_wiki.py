@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stdout
 import hashlib
 import importlib.util
-import io
 import json
 from pathlib import Path
 import shutil
@@ -36,6 +34,7 @@ ARTICLES = [
     "ue58-network-testing-debugging-profiling.md",
     "ue58-deployment-operations-replays-security.md",
 ]
+FIXTURE_INGESTED_RECORDS = 10
 HANDBOOK_SUBJECT = "UE 5.8 Dedicated-Server Handbook"
 ADDED_ARTICLES = [
     "Build, Cook, Package, and Run",
@@ -210,6 +209,10 @@ def fixture_repository() -> FixtureRepository:
     return FixtureRepository()
 
 
+def validate_fixture(root: Path) -> list[str]:
+    return MODULE._validate(root, expected_ingested_records=FIXTURE_INGESTED_RECORDS)
+
+
 def mutate(name: str) -> Path:
     fixture = FixtureRepository()
     temporary = tempfile.mkdtemp()
@@ -288,6 +291,11 @@ def mutate(name: str) -> Path:
         payload = json.loads(manifest.read_text(encoding="utf-8"))
         payload["records"].pop()
         manifest.write_text(json.dumps(payload), encoding="utf-8")
+    elif name == "tamper_expected_count":
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["expected_ingested_records"] = 31
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
     elif name == "remove_index":
         path = root / "wiki/index.md"
         path.write_text("\n".join(path.read_text(encoding="utf-8").splitlines()[:-1]) + "\n", encoding="utf-8")
@@ -302,12 +310,12 @@ def mutate(name: str) -> Path:
 class VerifierTests(unittest.TestCase):
     def assertHasIssue(self, root: Path, fragment: str) -> None:
         self.addCleanup(shutil.rmtree, root.parent)
-        issues = MODULE.validate(root)
+        issues = validate_fixture(root)
         self.assertTrue(any(fragment in issue for issue in issues), f"{fragment!r} not found in {issues!r}")
 
     def test_complete_fixture_passes(self):
         with fixture_repository() as root:
-            self.assertEqual(MODULE.validate(root), [])
+            self.assertEqual(validate_fixture(root), [])
 
     def test_duplicate_canonical_url_fails(self):
         self.assertHasIssue(mutate("duplicate_url"), "duplicate canonical_url")
@@ -359,7 +367,13 @@ class VerifierTests(unittest.TestCase):
     def test_manifest_requires_declared_ingested_record_count(self):
         self.assertHasIssue(mutate("remove_record_preserves_categories"), "ingested record count")
 
-    def test_cli_pass_count_uses_only_ingested_records(self):
+    def test_public_manifest_validator_ignores_tampered_expected_count(self):
+        root = mutate("tamper_expected_count")
+        self.addCleanup(shutil.rmtree, root.parent)
+        issues = MODULE.validate_manifest(root)
+        self.assertTrue(any("ingested record count must be 32" in issue for issue in issues), issues)
+
+    def test_pass_count_uses_only_ingested_records(self):
         with fixture_repository() as root:
             manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
             payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -375,10 +389,7 @@ class VerifierTests(unittest.TestCase):
                 "wiki_consumers": [],
             })
             manifest.write_text(json.dumps(payload), encoding="utf-8")
-            output = io.StringIO()
-            with redirect_stdout(output):
-                self.assertEqual(MODULE.main(["--root", str(root)]), 0)
-            self.assertIn("(10 ingested sources, 9 categories, 7 articles)", output.getvalue())
+            self.assertEqual(MODULE.ingested_record_count(payload), FIXTURE_INGESTED_RECORDS)
 
     def test_index_and_log_contracts_fail_when_missing(self):
         self.assertHasIssue(mutate("remove_index"), "missing index entry")
