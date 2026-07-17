@@ -13,6 +13,7 @@ _DOCUMENTATION_PREFIX = "/documentation/en-us/unreal-engine/"
 _LEGACY_DOCUMENTATION_PREFIX = "/documentation/unreal-engine/"
 _HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _BLOCKED_TAGS = frozenset({"nav", "footer", "button"})
+_NON_RENDERED_TAGS = frozenset({"script", "style", "template"})
 _FEATURE_LABELS = {
     "experimental": "Experimental",
     "beta": "Beta",
@@ -48,6 +49,8 @@ def canonicalize_epic_url(url: str) -> str:
     if parsed.scheme != "https" or parsed.netloc.casefold() != "dev.epicgames.com":
         raise ValueError(f"not an official Epic HTTPS URL: {url}")
     path = re.sub(r"/+", "/", unquote(parsed.path)).rstrip("/")
+    if any(segment in {".", ".."} for segment in path.split("/")):
+        raise ValueError(f"dot segments are not allowed in documentation URLs: {url}")
     if path.startswith(_LEGACY_DOCUMENTATION_PREFIX):
         path = path.replace(
             _LEGACY_DOCUMENTATION_PREFIX,
@@ -79,6 +82,7 @@ class _DocumentParser(HTMLParser):
         self._stack: list[str] = []
         self._main_depth: int | None = None
         self._blocked_depth = 0
+        self._non_rendered_depth = 0
         self._collectors: list[tuple[str, list[str]]] = []
         self._anchors: list[tuple[str | None, list[str]]] = []
         self._version_collectors: list[tuple[int, list[str]]] = []
@@ -98,7 +102,11 @@ class _DocumentParser(HTMLParser):
 
     @property
     def in_main(self) -> bool:
-        return self._main_depth is not None and self._blocked_depth == 0
+        return (
+            self._main_depth is not None
+            and self._blocked_depth == 0
+            and self._non_rendered_depth == 0
+        )
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag = tag.casefold()
@@ -111,6 +119,8 @@ class _DocumentParser(HTMLParser):
             self._main_depth = len(self._stack)
         if self._main_depth is not None and tag in _BLOCKED_TAGS:
             self._blocked_depth += 1
+        if self._main_depth is not None and tag in _NON_RENDERED_TAGS:
+            self._non_rendered_depth += 1
 
         self._capture_metadata(tag, attrs_map)
         if tag == "script" and attrs_map.get("type", "").casefold() == "application/ld+json":
@@ -164,6 +174,8 @@ class _DocumentParser(HTMLParser):
 
         if self._main_depth is not None and tag in _BLOCKED_TAGS and self._blocked_depth:
             self._blocked_depth -= 1
+        if self._main_depth is not None and tag in _NON_RENDERED_TAGS and self._non_rendered_depth:
+            self._non_rendered_depth -= 1
         if tag == "main" and self._main_depth == len(self._stack):
             self._main_depth = None
         self._finish_version_collector(len(self._stack))
@@ -175,14 +187,15 @@ class _DocumentParser(HTMLParser):
             self._title_parts.append(data)
         if self._json_ld_parts is not None:
             self._json_ld_parts.append(data)
-        for _, parts in self._collectors:
-            parts.append(data)
-        for _, parts in self._anchors:
-            parts.append(data)
-        for _, parts in self._version_collectors:
-            parts.append(data)
         if self.in_main:
+            for _, parts in self._collectors:
+                parts.append(data)
+            for _, parts in self._anchors:
+                parts.append(data)
             self.visible_text.append(data)
+        if self._non_rendered_depth == 0:
+            for _, parts in self._version_collectors:
+                parts.append(data)
 
     def _begin_version_collector(self, tag: str, attrs: dict[str, str]) -> None:
         attributes = " ".join(
@@ -314,6 +327,7 @@ class _TaxonomyParser(HTMLParser):
         self._main_depth: int | None = None
         self._blocked_depth = 0
         self._heading_parts: list[str] | None = None
+        self._heading_links: list[str] = []
         self._current_category: str | None = None
         self.links: list[tuple[str, str]] = []
 
@@ -330,9 +344,12 @@ class _TaxonomyParser(HTMLParser):
             self._blocked_depth += 1
         if self.in_main and tag == "h2":
             self._heading_parts = []
+            self._heading_links = []
         if self.in_main and tag == "a":
             href = dict(attrs).get("href")
-            if self._current_category is not None and href:
+            if self._heading_parts is not None and href:
+                self._heading_links.append(href)
+            elif self._current_category is not None and href:
                 self.links.append((self._current_category, href))
 
     def handle_endtag(self, tag: str) -> None:
@@ -340,7 +357,10 @@ class _TaxonomyParser(HTMLParser):
         if self.in_main and tag == "h2" and self._heading_parts is not None:
             heading = _normalise("".join(self._heading_parts))
             self._current_category = heading if heading in self.categories else None
+            if self._current_category is not None:
+                self.links.extend((self._current_category, href) for href in self._heading_links)
             self._heading_parts = None
+            self._heading_links = []
         if self._main_depth is not None and tag in _BLOCKED_TAGS and self._blocked_depth:
             self._blocked_depth -= 1
         if tag == "main" and self._main_depth == len(self._stack):

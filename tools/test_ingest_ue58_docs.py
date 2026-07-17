@@ -44,6 +44,14 @@ class CanonicalizationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     MODULE.canonicalize_epic_url(url)
 
+    def test_rejects_literal_and_percent_encoded_dot_segments(self):
+        for path in ("../api/example", "%2E%2E/api/example"):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    MODULE.canonicalize_epic_url(
+                        "https://dev.epicgames.com/documentation/en-us/unreal-engine/" + path
+                    )
+
 
 class TaxonomyTests(unittest.TestCase):
     def test_extracts_all_nine_categories_without_navigation_duplicates(self):
@@ -56,6 +64,23 @@ class TaxonomyTests(unittest.TestCase):
         self.assertTrue(all(taxonomy[category] for category in taxonomy))
         flattened = [url for urls in taxonomy.values() for url in urls]
         self.assertEqual(len(flattened), len(set(flattened)))
+
+    def test_extracts_an_official_link_nested_in_its_category_heading(self):
+        taxonomy = MODULE.extract_taxonomy(
+            "<main><h2><a href='/documentation/en-us/unreal-engine/networking-basics'>"
+            "Basics</a></h2></main>",
+            SCOPE["seed_url"],
+            ("Basics",),
+        )
+        self.assertEqual(
+            taxonomy,
+            {
+                "Basics": (
+                    "https://dev.epicgames.com/documentation/en-us/unreal-engine/"
+                    "networking-basics",
+                )
+            },
+        )
 
 
 class SlugTests(unittest.TestCase):
@@ -167,3 +192,26 @@ class ExtractionTests(unittest.TestCase):
             "https://dev.epicgames.com/documentation/en-us/unreal-engine/example",
         )
         self.assertEqual(page.code_blocks, ("before command after",))
+
+    def test_does_not_treat_script_text_as_a_feature_label(self):
+        page = MODULE.extract_page(
+            "<main><script>Experimental</script><p>Visible content.</p></main>",
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/example",
+        )
+        self.assertEqual(page.feature_labels, ())
+
+    def test_does_not_treat_style_text_as_a_feature_label(self):
+        page = MODULE.extract_page(
+            "<main><style>.badge::after { content: 'Experimental'; }</style>"
+            "<p>Visible content.</p></main>",
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/example",
+        )
+        self.assertEqual(page.feature_labels, ())
+
+    def test_excludes_non_rendered_text_from_an_open_paragraph(self):
+        page = MODULE.extract_page(
+            "<main><p>Visible <script>Experimental</script>"
+            "<style>.badge { color: red; }</style>content.</p></main>",
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/example",
+        )
+        self.assertEqual(page.paragraphs, ("Visible content.",))
