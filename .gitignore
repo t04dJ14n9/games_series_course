@@ -57,6 +57,9 @@
 /raw/games-courses/assets/
 /raw/game-engine-architecture/
 
+# EULA-governed local study slices; tracked manifests and docs live under docs/.
+/local/
+
 # Unreal/Lyra is a separate, very large workspace and is not part of this repository.
 /LyraStarterGame/
 /LiveStarterGame/
