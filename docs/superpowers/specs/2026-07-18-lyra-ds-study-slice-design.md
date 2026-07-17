@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-18
 
-**Status:** Draft for written-spec review
+**Status:** Approved
 
 **Repository:** `t04dJ14n9/games_series_course`
 
