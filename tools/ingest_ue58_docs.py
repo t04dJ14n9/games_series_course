@@ -56,6 +56,8 @@ class DiscoveryRow:
     # Retained in memory only. It makes companion selection a strict one-hop
     # operation without putting raw page content in the generated report.
     outgoing_links: tuple[OfficialLink, ...] = ()
+    companion_topics: tuple[str, ...] = ()
+    companion_provenance: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,16 @@ class DiscoveryReport:
     category_counts: Mapping[str, int]
     status_counts: Mapping[str, int]
     missing_companion_topics: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _CandidateInspection:
+    canonical_url: str
+    title: str
+    status: DiscoveryStatus
+    status_reason: str
+    ue_version: str | None
+    version_evidence: str
 
 
 def _cache_paths(cache_dir: Path, canonical_url: str) -> tuple[Path, Path]:
@@ -82,11 +94,16 @@ def _cached_result(requested_url: str, cache_dir: Path) -> FetchResult | None:
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         html_bytes = page_path.read_bytes()
         content_sha256 = sha256(html_bytes).hexdigest()
-        if metadata.get("status_code") != 200 or metadata.get("content_sha256") != content_sha256:
+        status_code = metadata.get("status_code")
+        if (
+            not isinstance(status_code, int)
+            or not 200 <= status_code < 300
+            or metadata.get("content_sha256") != content_sha256
+        ):
             return None
         final_url = canonicalize_epic_url(str(metadata["final_url"]))
         return FetchResult(
-            requested_url, final_url, "cached", 200, html_bytes.decode("utf-8"), page_path,
+            requested_url, final_url, "cached", status_code, html_bytes.decode("utf-8"), page_path,
             content_sha256, ""
         )
     except (KeyError, OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
@@ -279,6 +296,38 @@ def _is_dedicated_or_lyra(row: DiscoveryRow) -> bool:
     return "dedicated-server" in text or "lyra" in text or "epic-online-services" in text
 
 
+def _inspect_candidate(
+    url: str,
+    report: DiscoveryReport,
+    fetcher: Callable[[str], FetchResult] | None,
+    known_pages: Mapping[str, DiscoveryRow],
+) -> _CandidateInspection:
+    if fetcher is None:
+        known = known_pages.get(url)
+        if known is not None and known.status == "ingested":
+            return _CandidateInspection(
+                known.canonical_url, known.title, "ingested", known.status_reason,
+                known.ue_version, known.version_evidence,
+            )
+        return _CandidateInspection(url, "", "unavailable", "candidate target was not fetched", None, "")
+    fetched = fetcher(url)
+    if fetched.status == "unavailable":
+        return _CandidateInspection(
+            url, "", "unavailable", fetched.error or "page unavailable", None, ""
+        )
+    page = extract_page(fetched.html_text, fetched.final_url)
+    if page.ue_version != report.ue_version:
+        return _CandidateInspection(
+            page.canonical_url, page.title, "version_mismatch",
+            f"UE {report.ue_version} version evidence was not found", page.ue_version,
+            page.version_evidence,
+        )
+    return _CandidateInspection(
+        page.canonical_url, page.title, "ingested", "UE 5.8 version evidence verified",
+        page.ue_version, page.version_evidence,
+    )
+
+
 def select_companions(
     report: DiscoveryReport,
     scope: dict[str, object],
@@ -289,118 +338,110 @@ def select_companions(
     topics = tuple(str(topic) for topic in scope["required_companion_topics"])
     accepted = tuple(row for row in report.pages if row.status == "ingested")
     known_pages = {row.canonical_url: row for row in accepted}
-    candidates: dict[str, tuple[DiscoveryRow, OfficialLink, tuple[str, ...]]] = {}
-    for source in accepted:
-        for link in source.outgoing_links:
-            target = known_pages.get(link.url)
-            title = target.title if target else link.url.rsplit("/", 1)[-1].replace("-", " ")
-            covered = tuple(topic for topic in topics if _covers_topic(topic, link, title))
-            if not covered:
-                continue
-            current = candidates.get(link.url)
-            rank = (
-                0 if any(_normalise_topic(topic) in _normalise_topic(f"{link.text} {title}") for topic in covered) else 1,
-                0 if _is_dedicated_or_lyra(source) else 1,
-                0 if target and target.ue_version == report.ue_version else 1,
-                len(link.url),
-                link.url,
-            )
-            if current is None:
-                candidates[link.url] = (source, link, covered)
-                continue
-            old_source, old_link, old_covered = current
-            old_target = known_pages.get(old_link.url)
-            old_title = old_target.title if old_target else old_link.url.rsplit("/", 1)[-1].replace("-", " ")
-            old_rank = (
-                0 if any(_normalise_topic(topic) in _normalise_topic(f"{old_link.text} {old_title}") for topic in old_covered) else 1,
-                0 if _is_dedicated_or_lyra(old_source) else 1,
-                0 if old_target and old_target.ue_version == report.ue_version else 1,
-                len(old_link.url), old_link.url,
-            )
-            best_source, best_link = (source, link) if rank < old_rank else (old_source, old_link)
-            covered_topics = tuple(
-                topic for topic in topics if topic in old_covered or topic in covered
-            )
-            candidates[link.url] = (best_source, best_link, covered_topics)
-
     topic_masks = {topic: 1 << index for index, topic in enumerate(topics)}
-    candidate_rows = []
-    for url, (source, link, covered) in candidates.items():
-        target = known_pages.get(url)
-        title = target.title if target else link.url.rsplit("/", 1)[-1].replace("-", " ")
-        rank = (
-            0 if any(_normalise_topic(topic) in _normalise_topic(f"{link.text} {title}") for topic in covered) else 1,
-            0 if _is_dedicated_or_lyra(source) else 1,
-            0 if target and target.ue_version == report.ue_version else 1,
-            len(url), url,
+    raw_links = [
+        (source, link) for source in accepted for link in source.outgoing_links
+    ]
+    inspections: dict[str, _CandidateInspection] = {}
+    for _, link in raw_links:
+        if link.url not in inspections:
+            inspections[link.url] = _inspect_candidate(link.url, report, fetcher, known_pages)
+
+    aggregates: dict[str, list[object]] = {}
+    for source, link in raw_links:
+        inspection = inspections[link.url]
+        covered = tuple(
+            topic for topic in topics if _covers_topic(topic, link, inspection.title)
         )
-        mask = sum(topic_masks[topic] for topic in covered)
-        candidate_rows.append((rank, source, link, covered, target, title, mask))
+        if not covered:
+            continue
+        aggregates.setdefault(inspection.canonical_url, [inspection, []])[1].append((source, link, covered))
+
+    candidate_rows = []
+    for canonical_url, (inspection, occurrences) in aggregates.items():
+        all_covered = tuple(
+            topic for topic in topics if any(topic in occurrence[2] for occurrence in occurrences)
+        )
+        best_source, best_link, _ = min(
+            occurrences,
+            key=lambda occurrence: (
+                0 if any(
+                    _normalise_topic(topic) in _normalise_topic(
+                        f"{occurrence[1].text} {inspection.title}"
+                    )
+                    for topic in occurrence[2]
+                ) else 1,
+                0 if _is_dedicated_or_lyra(occurrence[0]) else 1,
+                occurrence[0].canonical_url,
+            ),
+        )
+        rank = (
+            0 if any(
+                _normalise_topic(topic) in _normalise_topic(
+                    f"{best_link.text} {inspection.title}"
+                ) for topic in all_covered
+            ) else 1,
+            0 if _is_dedicated_or_lyra(best_source) else 1,
+            0 if inspection.ue_version == report.ue_version else 1,
+            len(canonical_url),
+            canonical_url,
+        )
+        provenance = (best_source.canonical_url,) + tuple(sorted({
+            source.canonical_url for source, _, _ in occurrences
+        } - {best_source.canonical_url}))
+        mask = sum(topic_masks[topic] for topic in all_covered)
+        candidate_rows.append((rank, best_source, best_link, all_covered, inspection, provenance, mask))
     candidate_rows.sort(key=lambda candidate: candidate[0])
 
     # The scope has only nine companion topics, so a bitmask dynamic program
     # provides an exact minimum set cover without extending discovery past one hop.
-    target_mask = 0
+    candidate_mask = 0
+    valid_rows = []
     for candidate in candidate_rows:
+        candidate_mask |= candidate[-1]
+        if candidate[4].status == "ingested":
+            valid_rows.append(candidate)
+    target_mask = 0
+    for candidate in valid_rows:
         target_mask |= candidate[-1]
     states: dict[int, tuple[int, ...]] = {0: ()}
-    for index, candidate in enumerate(candidate_rows):
+    for index, candidate in enumerate(valid_rows):
         for covered_mask, selected_indexes in tuple(states.items()):
             new_mask = covered_mask | candidate[-1]
             if new_mask == covered_mask:
                 continue
             proposal = selected_indexes + (index,)
             current = states.get(new_mask)
-            proposal_key = (len(proposal), tuple(candidate_rows[item][0] for item in proposal))
+            proposal_key = (len(proposal), tuple(valid_rows[item][0] for item in proposal))
             if current is None or proposal_key < (
-                len(current), tuple(candidate_rows[item][0] for item in current)
+                len(current), tuple(valid_rows[item][0] for item in current)
             ):
                 states[new_mask] = proposal
 
     selected_indexes = states.get(target_mask, ())
-    candidate_mask = target_mask
     validated_mask = 0
     selected: list[DiscoveryRow] = []
     for index in selected_indexes:
-        _, source, link, covered, target, title, mask = candidate_rows[index]
-        if fetcher is None:
-            status: DiscoveryStatus = "unavailable"
-            status_reason = "selected companion target was not fetched"
-            selected_title = title
-            selected_version = None
-            version_evidence = ""
-            selected_url = link.url
-        else:
-            fetched = fetcher(link.url)
-            if fetched.status == "unavailable":
-                status = "unavailable"
-                status_reason = (
-                    f"{fetched.error or 'page unavailable'}; required topics: {', '.join(covered)}"
-                )
-                selected_title = ""
-                selected_version = None
-                version_evidence = ""
-                selected_url = link.url
-            else:
-                page = extract_page(fetched.html_text, fetched.final_url)
-                selected_url = page.canonical_url
-                selected_title = page.title
-                selected_version = page.ue_version
-                version_evidence = page.version_evidence
-                if page.ue_version == report.ue_version:
-                    status = "ingested"
-                    status_reason = "UE 5.8 version evidence verified"
-                    validated_mask |= mask
-                else:
-                    status = "version_mismatch"
-                    status_reason = (
-                        f"UE {report.ue_version} version evidence was not found; "
-                        f"required topics: {', '.join(covered)}"
-                    )
+        _, source, link, covered, inspection, provenance, mask = valid_rows[index]
+        validated_mask |= mask
         selected.append(DiscoveryRow(
-            selected_url, link.url, selected_title, source.category, "required_prerequisite", covered[0], 1,
-            status, status_reason, selected_version, version_evidence,
+            inspection.canonical_url, link.url, inspection.title, source.category,
+            "required_prerequisite", covered[0], 1, inspection.status, inspection.status_reason,
+            inspection.ue_version, inspection.version_evidence,
             source.canonical_url, source.wiki_consumers,
+            companion_topics=covered,
+            companion_provenance=provenance,
+        ))
+
+    for _, source, link, covered, inspection, provenance, mask in candidate_rows:
+        if inspection.status == "ingested" or mask & target_mask:
+            continue
+        selected.append(DiscoveryRow(
+            inspection.canonical_url, link.url, inspection.title, source.category,
+            "required_prerequisite", covered[0], 1, inspection.status,
+            f"{inspection.status_reason}; required topics: {', '.join(covered)}",
+            inspection.ue_version, inspection.version_evidence, source.canonical_url,
+            source.wiki_consumers, companion_topics=covered, companion_provenance=provenance,
         ))
 
     missing = tuple(topic for topic in topics if not validated_mask & topic_masks[topic])
@@ -414,6 +455,7 @@ def select_companions(
         selected.append(DiscoveryRow(
             synthetic_url, synthetic_url, "", "", "required_prerequisite", topic, 1,
             "unavailable", f"missing required companion topic: {topic}", None, "", report.seed_url, (),
+            companion_topics=(topic,), companion_provenance=(),
         ))
     return _report(report.seed_url, report.ue_version, report.pages + tuple(selected), categories, missing)
 

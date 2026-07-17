@@ -146,6 +146,18 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(session.request_count, 2)
             self.assertEqual(result.cache_path.name, f"{expected_name}.html")
 
+    def test_cache_reuses_any_successful_html_2xx_response(self):
+        for status_code in (201, 202):
+            with self.subTest(status_code=status_code), tempfile.TemporaryDirectory() as directory:
+                url = f"https://dev.epicgames.com/documentation/en-us/unreal-engine/cache-{status_code}"
+                session = FakeSession([response(status_code, fixture("dedicated-server.html"), url)])
+                fetched = INGEST.fetch_page(session, url, Path(directory))
+                cached = INGEST.fetch_page(session, url, Path(directory))
+                self.assertEqual(fetched.status, "fetched")
+                self.assertEqual(cached.status, "cached")
+                self.assertEqual(cached.status_code, status_code)
+                self.assertEqual(session.request_count, 1)
+
     def test_failed_or_wrong_version_page_remains_an_explicit_gap(self):
         report = INGEST.discover_scope_from_fetcher(SCOPE, fixture_fetcher())
         statuses = {row.canonical_url: row.status for row in report.pages}
@@ -172,9 +184,14 @@ class DiscoveryTests(unittest.TestCase):
             DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
             "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture", SCOPE["seed_url"], (), links,
         )
+
+        def fetch(url: str):
+            return INGEST.FetchResult(url, url, "fetched", 200, fixture("dedicated-server.html"), None, "fixture", "")
+
         report = INGEST.select_companions(
             INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, ()),
             scope,
+            fetch,
         )
         companions = [row for row in report.pages if row.scope_reason == "required_prerequisite"]
         self.assertEqual({row.canonical_url for row in companions}, {links[1].url, links[2].url})
@@ -235,7 +252,35 @@ class DiscoveryTests(unittest.TestCase):
         )
         companions = [row for row in report.pages if row.canonical_url == target]
         self.assertEqual(len(companions), 1)
+        self.assertEqual(companions[0].companion_topics, topics)
+        self.assertEqual(companions[0].companion_provenance, (DEDICATED_SERVER_URL, IRIS_URL))
         self.assertEqual(report.missing_companion_topics, ())
+
+    def test_fetched_candidate_title_and_version_evidence_choose_the_target(self):
+        topic = "special topic"
+        scope = dict(SCOPE, required_companion_topics=[topic])
+        short = "https://dev.epicgames.com/documentation/en-us/unreal-engine/a"
+        verified = "https://dev.epicgames.com/documentation/en-us/unreal-engine/longer-target"
+        source = INGEST.DiscoveryRow(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture", SCOPE["seed_url"], (),
+            (MODULE.OfficialLink("reference", short), MODULE.OfficialLink("reference", verified)),
+        )
+        pages = {
+            short: "<title>Special Topic | Unreal Engine 5.7 Documentation</title><main><h1>Special Topic</h1></main>",
+            verified: "<title>Special Topic | Unreal Engine 5.8 Documentation</title><main><h1>Special Topic</h1></main>",
+        }
+
+        def fetch(url: str):
+            return INGEST.FetchResult(url, url, "fetched", 200, pages[url], None, "fixture", "")
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, ()),
+            scope,
+            fetch,
+        )
+        companions = [row for row in report.pages if row.scope_reason == "required_prerequisite"]
+        self.assertEqual([row.canonical_url for row in companions], [verified])
 
     def test_category_counts_exclude_selected_companions(self):
         scope = dict(SCOPE, required_companion_topics=["ready"])
