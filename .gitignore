@@ -7,6 +7,7 @@
 /.code-review-graph/
 /.superpowers/
 /docs/superpowers/
+/.worktrees/
 /.pytest_cache/
 /tmp/
 
