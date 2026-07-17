@@ -2,6 +2,7 @@ import importlib.util
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -271,6 +272,32 @@ class RawRecordTests(unittest.TestCase):
                 INGEST.install_raw_tree(generated, repository)
             self.assertEqual(existing.read_text(encoding="utf-8"), "existing")
 
+    def test_install_cli_accepts_root_alias_and_refuses_a_second_install_cleanly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            generated = root / "generated"
+            raw = generated / "raw/unreal-engine/ue58-dedicated-server/example.md"
+            raw.parent.mkdir(parents=True)
+            raw.write_text("generated", encoding="utf-8")
+            (generated / "source-manifest.json").write_text(json.dumps({"records": [{
+                "status": "ingested",
+                "raw_path": "raw/unreal-engine/ue58-dedicated-server/example.md",
+                "raw_sha256": hashlib.sha256(b"generated").hexdigest(),
+            }]}), encoding="utf-8")
+            repository = root / "repository"
+            command = (
+                sys.executable, str(INGEST_PATH), "install",
+                "--generated", str(generated), "--root", str(repository),
+            )
+
+            first = subprocess.run(command, capture_output=True, text=True, check=False)
+            second = subprocess.run(command, capture_output=True, text=True, check=False)
+
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(second.returncode, 2, second.stderr)
+            self.assertIn("refusing to overwrite existing raw record", second.stderr)
+            self.assertNotIn("Traceback", second.stderr)
+
     def test_install_rejects_manifest_hash_mismatch_before_copying(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -453,7 +480,8 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(statuses[UNAVAILABLE_URL], "unavailable")
 
     def test_companions_are_one_hop_required_and_topic_justified(self):
-        report = INGEST.select_companions(fixture_report(), SCOPE)
+        scope = dict(SCOPE, required_topic_annotations=[], explicit_companions=[])
+        report = INGEST.select_companions(fixture_report(), scope)
         companions = [row for row in report.pages if row.scope_reason == "required_prerequisite"]
         self.assertTrue(companions)
         for row in companions:
@@ -618,6 +646,88 @@ class DiscoveryTests(unittest.TestCase):
         )
         self.assertEqual(report.category_counts["Basics"], 1)
 
+    def test_explicit_companions_and_existing_annotations_cover_topics_exactly_once(self):
+        existing_rationale = "Use the accepted taxonomy tutorial for dedicated-server setup."
+        explicit_rationale = "Use the bounded UE 5.8 Common User page for Lyra login and sessions."
+        explicit_url = (
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/"
+            "common-user-plugin-in-unreal-engine-for-lyra-sample-game"
+        )
+        handbook = "wiki/unreal-engine/ue58-dedicated-server-handbook.md"
+        sessions = "wiki/unreal-engine/ue58-sessions-eos-common-user-lyra.md"
+        scope = dict(
+            SCOPE,
+            required_companion_topics=["dedicated server setup", "Common User"],
+            required_topic_annotations=[{
+                "topic": "dedicated server setup",
+                "canonical_url": DEDICATED_SERVER_URL,
+                "rationale": existing_rationale,
+                "wiki_consumers": [handbook],
+            }],
+            explicit_companions=[{
+                "topic": "Common User",
+                "canonical_url": explicit_url,
+                "rationale": explicit_rationale,
+                "wiki_consumers": [sessions],
+            }],
+        )
+        source = INGEST.DiscoveryRow(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture",
+            SCOPE["seed_url"], (), (),
+        )
+
+        def fetch(url: str):
+            html = (
+                "<title>Common User | Unreal Engine 5.8 Documentation</title>"
+                "<main><h1>Common User</h1></main>"
+            )
+            return INGEST.FetchResult(url, url, "fetched", 200, html, None, "fixture", "")
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(
+                SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, (),
+            ),
+            scope,
+            fetch,
+        )
+        urls = [row.canonical_url for row in report.pages]
+        self.assertIn(explicit_url, urls)
+        annotated = next(row for row in report.pages if row.canonical_url == DEDICATED_SERVER_URL)
+        explicit = next(row for row in report.pages if row.canonical_url == explicit_url)
+
+        self.assertEqual(len(urls), len(set(urls)))
+        self.assertEqual(report.missing_companion_topics, ())
+        self.assertEqual(annotated.scope_reason, "taxonomy")
+        self.assertEqual(annotated.companion_topics, ("dedicated server setup",))
+        self.assertIn(existing_rationale, annotated.status_reason)
+        self.assertEqual(annotated.wiki_consumers, (handbook,))
+        self.assertEqual(explicit.scope_reason, "explicit_companion")
+        self.assertEqual(explicit.companion_topics, ("Common User",))
+        self.assertIn(explicit_rationale, explicit.status_reason)
+        self.assertEqual(explicit.wiki_consumers, (sessions,))
+
+    def test_live_scope_declares_reviewable_explicit_companion_decisions(self):
+        self.assertIn("required_topic_annotations", SCOPE)
+        self.assertIn("explicit_companions", SCOPE)
+        annotations = SCOPE["required_topic_annotations"]
+        explicit = SCOPE["explicit_companions"]
+        self.assertEqual([entry["topic"] for entry in annotations], ["dedicated server setup"])
+        self.assertEqual(
+            {entry["topic"] for entry in explicit},
+            {
+                "Unreal Engine source access and source builds",
+                "cooking and packaging",
+                "Common User",
+                "Online Services",
+                "Epic Online Services with Lyra",
+            },
+        )
+        self.assertEqual(len({entry["canonical_url"] for entry in explicit}), 5)
+        for entry in annotations + explicit:
+            self.assertTrue(entry["rationale"].strip())
+            self.assertTrue(entry["wiki_consumers"])
+
 
 class CanonicalizationTests(unittest.TestCase):
     def test_canonicalizes_locale_query_fragment_and_trailing_slash(self):
@@ -695,6 +805,18 @@ class TaxonomyTests(unittest.TestCase):
                 )
             },
         )
+
+    def test_excludes_post_article_table_of_contents_links_from_the_last_category(self):
+        card = "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-basics"
+        taxonomy = MODULE.extract_taxonomy(
+            "<main><article><h2>Basics</h2>"
+            f"<a href='{card}'>Networking Basics</a></article>"
+            f"<table-of-contents><a href='{SCOPE['seed_url']}#basics'>Basics</a>"
+            "</table-of-contents></main>",
+            SCOPE["seed_url"],
+            ("Basics",),
+        )
+        self.assertEqual(taxonomy, {"Basics": (card,)})
 
 
 class SlugTests(unittest.TestCase):

@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 from typing import Callable, Literal, Mapping, Sequence
 from urllib.parse import quote
@@ -305,6 +306,120 @@ def _is_dedicated_or_lyra(row: DiscoveryRow) -> bool:
     return "dedicated-server" in text or "lyra" in text or "epic-online-services" in text
 
 
+def _configured_decision(
+    payload: object, required_topics: set[str], label: str,
+) -> tuple[str, str, str, tuple[str, ...]] | None:
+    if not isinstance(payload, dict):
+        raise ValueError(f"{label} entries must be objects")
+    topic = str(payload.get("topic", "")).strip()
+    if topic not in required_topics:
+        return None
+    canonical_url = canonicalize_epic_url(str(payload.get("canonical_url", "")))
+    rationale = str(payload.get("rationale", "")).strip()
+    consumers = tuple(str(value) for value in payload.get("wiki_consumers", ()))
+    if not rationale or not consumers or any(
+        not route.startswith("wiki/") or not route.endswith(".md") for route in consumers
+    ):
+        raise ValueError(f"{label} entries require an exact rationale and wiki consumers")
+    return topic, canonical_url, rationale, consumers
+
+
+def _annotate_required_topics(
+    report: DiscoveryReport, scope: dict[str, object], topic_masks: Mapping[str, int],
+) -> tuple[DiscoveryReport, int, int]:
+    pages = list(report.pages)
+    validated_mask = 0
+    candidate_mask = 0
+    seen_topics: set[str] = set()
+    required_topics = set(topic_masks)
+    for payload in scope.get("required_topic_annotations", ()):
+        decision = _configured_decision(payload, required_topics, "required_topic_annotations")
+        if decision is None:
+            continue
+        topic, canonical_url, rationale, consumers = decision
+        if topic in seen_topics:
+            raise ValueError(f"required topic annotation is duplicated: {topic}")
+        seen_topics.add(topic)
+        matches = [index for index, row in enumerate(pages) if row.canonical_url == canonical_url]
+        if len(matches) != 1:
+            raise ValueError(
+                f"required topic annotation must name exactly one discovered page: {canonical_url}"
+            )
+        index = matches[0]
+        row = pages[index]
+        pages[index] = replace(
+            row,
+            companion_topic=row.companion_topic or topic,
+            status_reason=f"{row.status_reason}; required topic rationale: {rationale}",
+            wiki_consumers=tuple(dict.fromkeys((*row.wiki_consumers, *consumers))),
+            companion_topics=tuple(dict.fromkeys((*row.companion_topics, topic))),
+            companion_provenance=tuple(dict.fromkeys((*row.companion_provenance, canonical_url))),
+        )
+        candidate_mask |= topic_masks[topic]
+        if row.status == "ingested":
+            validated_mask |= topic_masks[topic]
+    return (
+        _report(
+            report.seed_url,
+            report.ue_version,
+            tuple(pages),
+            tuple(str(category) for category in scope["required_categories"]),
+            report.missing_companion_topics,
+        ),
+        validated_mask,
+        candidate_mask,
+    )
+
+
+def _explicit_companion_rows(
+    report: DiscoveryReport,
+    scope: dict[str, object],
+    fetcher: Callable[[str], FetchResult] | None,
+    topic_masks: Mapping[str, int],
+) -> tuple[tuple[DiscoveryRow, ...], int, int]:
+    required_topics = set(topic_masks)
+    known_pages = {row.canonical_url: row for row in report.pages if row.status == "ingested"}
+    occupied_urls = {row.canonical_url for row in report.pages}
+    seen_topics: set[str] = set()
+    seen_urls: set[str] = set()
+    rows: list[DiscoveryRow] = []
+    validated_mask = 0
+    candidate_mask = 0
+    for payload in scope.get("explicit_companions", ()):
+        decision = _configured_decision(payload, required_topics, "explicit_companions")
+        if decision is None:
+            continue
+        topic, canonical_url, rationale, consumers = decision
+        if topic in seen_topics:
+            raise ValueError(f"explicit companion topic is duplicated: {topic}")
+        if canonical_url in occupied_urls or canonical_url in seen_urls:
+            raise ValueError(f"explicit companion URL is not unique: {canonical_url}")
+        seen_topics.add(topic)
+        seen_urls.add(canonical_url)
+        inspection = _inspect_candidate(canonical_url, report, fetcher, known_pages)
+        rows.append(DiscoveryRow(
+            inspection.canonical_url,
+            canonical_url,
+            inspection.title,
+            "",
+            "explicit_companion",
+            topic,
+            0,
+            inspection.status,
+            f"{inspection.status_reason}; explicit companion rationale: {rationale}",
+            inspection.ue_version,
+            inspection.version_evidence,
+            report.seed_url,
+            consumers,
+            companion_topics=(topic,),
+            companion_provenance=(report.seed_url,),
+        ))
+        candidate_mask |= topic_masks[topic]
+        if inspection.status == "ingested":
+            validated_mask |= topic_masks[topic]
+    return tuple(rows), validated_mask, candidate_mask
+
+
 def _inspect_candidate(
     url: str,
     report: DiscoveryReport,
@@ -345,9 +460,12 @@ def select_companions(
     """Choose a deterministic, one-hop set of required companion references."""
     categories = tuple(str(category) for category in scope["required_categories"])
     topics = tuple(str(topic) for topic in scope["required_companion_topics"])
+    topic_masks = {topic: 1 << index for index, topic in enumerate(topics)}
+    report, annotated_mask, configured_candidate_mask = _annotate_required_topics(
+        report, scope, topic_masks
+    )
     accepted = tuple(row for row in report.pages if row.status == "ingested")
     known_pages = {row.canonical_url: row for row in accepted}
-    topic_masks = {topic: 1 << index for index, topic in enumerate(topics)}
     raw_links = [
         (source, link) for source in accepted for link in source.outgoing_links
     ]
@@ -453,6 +571,13 @@ def select_companions(
             source.wiki_consumers, companion_topics=covered, companion_provenance=provenance,
         ))
 
+    explicit_rows, explicit_mask, explicit_candidate_mask = _explicit_companion_rows(
+        report, scope, fetcher, topic_masks
+    )
+    selected.extend(explicit_rows)
+    validated_mask |= annotated_mask | explicit_mask
+    candidate_mask |= configured_candidate_mask | explicit_candidate_mask
+
     missing = tuple(topic for topic in topics if not validated_mask & topic_masks[topic])
     for topic in topics:
         if candidate_mask & topic_masks[topic]:
@@ -466,7 +591,11 @@ def select_companions(
             "unavailable", f"missing required companion topic: {topic}", None, "", report.seed_url, (),
             companion_topics=(topic,), companion_provenance=(),
         ))
-    return _report(report.seed_url, report.ue_version, report.pages + tuple(selected), categories, missing)
+    pages = report.pages + tuple(selected)
+    canonical_urls = tuple(row.canonical_url for row in pages)
+    if len(canonical_urls) != len(set(canonical_urls)):
+        raise ValueError("discovery report contains duplicate canonical URLs")
+    return _report(report.seed_url, report.ue_version, pages, categories, missing)
 
 
 def report_as_json(report: DiscoveryReport) -> dict[str, object]:
@@ -677,13 +806,17 @@ def main(argv: list[str] | None = None) -> int:
     render.add_argument("--collected", default="2026-07-17")
     install = subparsers.add_parser("install", help="install a generated raw tree without overwriting files")
     install.add_argument("--generated", type=Path, required=True)
-    install.add_argument("--repository-root", type=Path, required=True)
+    install.add_argument("--repository-root", "--root", dest="repository_root", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "render":
         render_raw_tree(_load_scope(args.scope), args.cache_dir, args.report, args.curation_dir, args.output, args.collected)
         return 0
     if args.command == "install":
-        install_raw_tree(args.generated, args.repository_root)
+        try:
+            install_raw_tree(args.generated, args.repository_root)
+        except FileExistsError as error:
+            print(error, file=sys.stderr)
+            return 2
         return 0
     scope = _load_scope(args.scope)
     report = discover_scope(scope, args.cache_dir, refresh=args.refresh)

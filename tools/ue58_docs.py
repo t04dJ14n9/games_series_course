@@ -716,6 +716,8 @@ class _TaxonomyParser(HTMLParser):
         self.categories = set(categories)
         self._stack: list[str] = []
         self._main_depth: int | None = None
+        self._article_depth: int | None = None
+        self._saw_article = False
         self._blocked_depth = 0
         self._heading_parts: list[str] | None = None
         self._heading_links: list[str] = []
@@ -726,30 +728,40 @@ class _TaxonomyParser(HTMLParser):
     def in_main(self) -> bool:
         return self._main_depth is not None and self._blocked_depth == 0
 
+    @property
+    def in_taxonomy(self) -> bool:
+        return self.in_main and (not self._saw_article or self._article_depth is not None)
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag = tag.casefold()
         self._stack.append(tag)
         if tag == "main" and self._main_depth is None:
             self._main_depth = len(self._stack)
+        if tag == "article" and self._main_depth is not None and self._article_depth is None:
+            if not self._saw_article:
+                self.links.clear()
+            self._saw_article = True
+            self._article_depth = len(self._stack)
+            self._current_category = None
         if self._main_depth is not None and tag in _BLOCKED_TAGS:
             self._blocked_depth += 1
-        if self.in_main and tag == "h2":
+        if self.in_taxonomy and tag == "h2":
             self._heading_parts = []
             self._heading_links = []
-        if self.in_main and tag == "a":
+        if self.in_taxonomy and tag == "a":
             href = dict(attrs).get("href")
             if self._heading_parts is not None and href:
                 self._heading_links.append(href)
             elif self._current_category is not None and href:
                 self.links.append((self._current_category, href))
-        if self.in_main and tag == "block-dir-item-md" and self._current_category is not None:
+        if self.in_taxonomy and tag == "block-dir-item-md" and self._current_category is not None:
             href = dict(attrs).get("href")
             if href:
                 self.links.append((self._current_category, href))
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.casefold()
-        if self.in_main and tag == "h2" and self._heading_parts is not None:
+        if self.in_taxonomy and tag == "h2" and self._heading_parts is not None:
             heading = _normalise("".join(self._heading_parts))
             self._current_category = heading if heading in self.categories else None
             if self._current_category is not None:
@@ -758,11 +770,14 @@ class _TaxonomyParser(HTMLParser):
             self._heading_links = []
         if self._main_depth is not None and tag in _BLOCKED_TAGS and self._blocked_depth:
             self._blocked_depth -= 1
+        if tag == "article" and self._article_depth == len(self._stack):
+            self._article_depth = None
+            self._current_category = None
         if tag == "main" and self._main_depth == len(self._stack):
             self._main_depth = None
         if self._stack:
             self._stack.pop()
 
     def handle_data(self, data: str) -> None:
-        if self.in_main and self._heading_parts is not None:
+        if self.in_taxonomy and self._heading_parts is not None:
             self._heading_parts.append(data)
