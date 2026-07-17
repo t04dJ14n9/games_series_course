@@ -866,19 +866,19 @@ class ExtractionTests(unittest.TestCase):
             "<time datetime='2001-01-01'></time><main><h1>Example</h1>"
             "<time datetime='2026-07-17'>July 17, 2026</time></main>", DEDICATED_SERVER_URL,
         )
-        self.assertEqual(page.published, "2026-07-17")
+        self.assertEqual(page.published, "July 17, 2026")
 
     def test_uses_visible_time_text_when_datetime_is_absent(self):
         page = MODULE.extract_page(
             "<title>Example | Unreal Engine 5.8 Documentation</title><main><h1>Example</h1>"
-            "<time>July 17, 2026</time></main>", DEDICATED_SERVER_URL,
+            "<time datetime='not-a-date'>July 17, 2026</time></main>", DEDICATED_SERVER_URL,
         )
         self.assertEqual(page.published, "July 17, 2026")
 
     def test_treats_a_visible_non_date_time_as_unknown(self):
         page = MODULE.extract_page(
             "<title>Example | Unreal Engine 5.8 Documentation</title><main><h1>Example</h1>"
-            "<time>Updated recently</time></main>", DEDICATED_SERVER_URL,
+            "<time datetime='2026-07-17'>Updated recently</time></main>", DEDICATED_SERVER_URL,
         )
         self.assertEqual(page.published, "")
 

@@ -556,11 +556,11 @@ class _DocumentParser(HTMLParser):
     def _finish_visible_time(self, closing_depth: int) -> None:
         if not self._visible_times:
             return
-        opening_depth, datetime_value, parts = self._visible_times[-1]
+        opening_depth, _datetime_value, parts = self._visible_times[-1]
         if closing_depth == opening_depth:
             self._visible_times.pop()
             if not self.published:
-                self.published = _visible_date(datetime_value or _normalise("".join(parts)))
+                self.published = _visible_date(_normalise("".join(parts)))
 
     def _capture_metadata(self, tag: str, attrs: dict[str, str], visible: bool) -> None:
         if tag == "meta":
