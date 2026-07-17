@@ -774,6 +774,37 @@
       ]
     },
     {
+      "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-relevancy-in-unreal-engine",
+      "id": "actor-relevancy-in-unreal-engine",
+      "category": "",
+      "collected": "2026-07-17",
+      "companion_provenance": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine"
+      ],
+      "companion_topic": "Actor Relevancy",
+      "companion_topics": [
+        "Actor Relevancy"
+      ],
+      "content_sha256": "405942ecce504102afc25ec3f0f463ba1c60be8c139fba13cb219bfe9eb6b0e5",
+      "discovered_from": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine",
+      "discovered_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-relevancy-in-unreal-engine",
+      "feature_labels": [],
+      "link_depth": 0,
+      "published": "Unknown",
+      "raw_path": "raw/unreal-engine/ue58-dedicated-server/actor-relevancy-in-unreal-engine.md",
+      "raw_sha256": "9f50d0f006c38c82bd2837c3923bc98d6bc4c024106bf96fba11eb838ae48fa8",
+      "related_official_urls": [],
+      "scope_reason": "explicit_companion",
+      "status": "ingested",
+      "status_reason": "UE 5.8 version evidence verified; explicit companion rationale: The authority article needs Epic's UE 5.8 per-connection actor-relevancy rules to support its bandwidth and visibility model.",
+      "title": "Actor Relevancy in Unreal Engine | Unreal Engine 5.8 Documentation | Epic Developer Community",
+      "ue_version": "5.8",
+      "version_evidence": "title: Actor Relevancy in Unreal Engine | Unreal Engine 5.8 Documentation | Epic Developer Community",
+      "wiki_consumers": [
+        "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+      ]
+    },
+    {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/common-user-plugin-in-unreal-engine-for-lyra-sample-game",
       "id": "common-user-plugin-in-unreal-engine-for-lyra-sample-game",
       "category": "",
@@ -837,6 +868,37 @@
       "wiki_consumers": [
         "wiki/unreal-engine/ue58-dedicated-server-handbook.md",
         "wiki/unreal-engine/ue58-build-cook-package-run.md"
+      ]
+    },
+    {
+      "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-insights-in-unreal-engine",
+      "id": "networking-insights-in-unreal-engine",
+      "category": "",
+      "collected": "2026-07-17",
+      "companion_provenance": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine"
+      ],
+      "companion_topic": "Networking Insights",
+      "companion_topics": [
+        "Networking Insights"
+      ],
+      "content_sha256": "2e81dbd6e1ccd7a418a4dee0f4cc2b8ea0ea00f92fa467fd4bc9dcce112758f3",
+      "discovered_from": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine",
+      "discovered_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-insights-in-unreal-engine",
+      "feature_labels": [],
+      "link_depth": 0,
+      "published": "Unknown",
+      "raw_path": "raw/unreal-engine/ue58-dedicated-server/networking-insights-in-unreal-engine.md",
+      "raw_sha256": "2a495097322d94373b36c6e8f75a7094db88b885b626d2882ba6ab2cf562f175",
+      "related_official_urls": [],
+      "scope_reason": "explicit_companion",
+      "status": "ingested",
+      "status_reason": "UE 5.8 version evidence verified; explicit companion rationale: The testing article requires Epic's UE 5.8 Networking Insights capture and analysis workflow as a direct profiling source.",
+      "title": "Networking Insights in Unreal Engine | Unreal Engine 5.8 Documentation | Epic Developer Community",
+      "ue_version": "5.8",
+      "version_evidence": "title: Networking Insights in Unreal Engine | Unreal Engine 5.8 Documentation | Epic Developer Community",
+      "wiki_consumers": [
+        "wiki/unreal-engine/ue58-network-testing-debugging-profiling.md"
       ]
     },
     {
@@ -906,6 +968,70 @@
       ]
     },
     {
+      "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/remote-procedure-calls-in-unreal-engine",
+      "id": "remote-procedure-calls-in-unreal-engine",
+      "category": "",
+      "collected": "2026-07-17",
+      "companion_provenance": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine"
+      ],
+      "companion_topic": "Remote Procedure Calls",
+      "companion_topics": [
+        "Remote Procedure Calls"
+      ],
+      "content_sha256": "76e750c1a743cb2bf9d59375f088234922e3ac5e0f5e3c20431db89494ffe3f6",
+      "discovered_from": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine",
+      "discovered_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/remote-procedure-calls-in-unreal-engine",
+      "feature_labels": [],
+      "link_depth": 0,
+      "published": "Unknown",
+      "raw_path": "raw/unreal-engine/ue58-dedicated-server/remote-procedure-calls-in-unreal-engine.md",
+      "raw_sha256": "0f9e8d17d7c0db996fe3ab9ff820e6a04a0a0737f4e337569f0c4de5faf027e0",
+      "related_official_urls": [],
+      "scope_reason": "explicit_companion",
+      "status": "ingested",
+      "status_reason": "UE 5.8 version evidence verified; explicit companion rationale: The authority article requires Epic's UE 5.8 RPC execution, ownership, direction, and reliability rules as a direct source rather than inferring them from overview pages.",
+      "title": "Remote Procedure Calls in Unreal Engine | Unreal Engine 5.8 Documentation | Epic Developer Community",
+      "ue_version": "5.8",
+      "version_evidence": "title: Remote Procedure Calls in Unreal Engine | Unreal Engine 5.8 Documentation | Epic Developer Community",
+      "wiki_consumers": [
+        "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+      ]
+    },
+    {
+      "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/understanding-networked-movement-in-the-character-movement-component-for-unreal-engine",
+      "id": "understanding-networked-movement-in-the-character-movement-component-for-unreal-engine",
+      "category": "",
+      "collected": "2026-07-17",
+      "companion_provenance": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine"
+      ],
+      "companion_topic": "Networked Movement in Character Movement Component",
+      "companion_topics": [
+        "Networked Movement in Character Movement Component"
+      ],
+      "content_sha256": "48ac9610d2fdb29f33bc540fee9d5528f7d2889baffe6e2f108f892a0ff1b28d",
+      "discovered_from": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine",
+      "discovered_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/understanding-networked-movement-in-the-character-movement-component-for-unreal-engine",
+      "feature_labels": [
+        "Deprecated"
+      ],
+      "link_depth": 0,
+      "published": "Unknown",
+      "raw_path": "raw/unreal-engine/ue58-dedicated-server/understanding-networked-movement-in-the-character-movement-component-for-unreal-engine.md",
+      "raw_sha256": "2d287991550950a1e365a6b52584ead175ecfa6cf55a01fb832799afc65c4dd7",
+      "related_official_urls": [],
+      "scope_reason": "explicit_companion",
+      "status": "ingested",
+      "status_reason": "UE 5.8 version evidence verified; explicit companion rationale: The authority article's prediction and correction path depends directly on Epic's UE 5.8 Character Movement Component networked-movement explanation.",
+      "title": "Understanding Networked Movement in the Character Movement Component for Unreal Engine | Unreal Engine 5.8 Documentation | Epic Developer Community",
+      "ue_version": "5.8",
+      "version_evidence": "title: Understanding Networked Movement in the Character Movement Component for Unreal Engine | Unreal Engine 5.8 Documentation | Epic Developer Community",
+      "wiki_consumers": [
+        "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+      ]
+    },
+    {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-lyra-with-epic-online-services-in-unreal-engine",
       "id": "using-lyra-with-epic-online-services-in-unreal-engine",
       "category": "",
@@ -951,10 +1077,10 @@
   "schema_version": 1,
   "seed_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine",
   "summary": {
-    "records": 32,
-    "rendered": 32,
+    "records": 36,
+    "rendered": 36,
     "status_counts": {
-      "ingested": 32
+      "ingested": 36
     }
   },
   "ue_version": "5.8"

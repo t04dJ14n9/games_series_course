@@ -266,6 +266,16 @@ def _record_category_label(row: object) -> str:
     return getattr(row, "category")
 
 
+def _render_curated_command(command: CuratedCommand) -> str:
+    text = _publication_safe(command.text)
+    longest_backtick_run = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest_backtick_run + 1)
+    return (
+        f"### {_publication_safe(command.label)}\n"
+        f"{fence}{command.language}\n{text}\n{fence}"
+    )
+
+
 def render_raw_record(row: object, page: ExtractedPage, curation: CurationRecord, collected: str) -> str:
     """Render one reviewed, publication-safe markdown source record."""
     _validate_curation(row, page, curation)
@@ -281,8 +291,7 @@ def render_raw_record(row: object, page: ExtractedPage, curation: CurationRecord
     )
     if curation.commands:
         commands = "\n\n".join(
-            f"### {_publication_safe(command.label)}\n```{command.language}\n{_publication_safe(command.text)}\n```"
-            for command in curation.commands
+            _render_curated_command(command) for command in curation.commands
         )
     else:
         commands = "No command or configuration block is present on this source page."
@@ -352,12 +361,13 @@ def build_manifest(
     for row in ordered_rows:
         url = getattr(row, "canonical_url")
         record: dict[str, object] = {
+            "id": slug_from_url(url),
             "canonical_url": url, "discovered_url": getattr(row, "discovered_url"),
             "title": getattr(row, "title"), "category": getattr(row, "category"),
             "scope_reason": getattr(row, "scope_reason"), "status": getattr(row, "status"),
             "status_reason": getattr(row, "status_reason"), "ue_version": getattr(row, "ue_version"),
             "version_evidence": getattr(row, "version_evidence"), "collected": collected,
-            "published": "Unknown", "content_sha256": "", "feature_labels": [],
+            "published": "Unknown", "feature_labels": [],
             "related_official_urls": [], "wiki_consumers": list(getattr(row, "wiki_consumers")),
             "companion_topic": getattr(row, "companion_topic", None),
             "link_depth": getattr(row, "link_depth"), "discovered_from": getattr(row, "discovered_from"),

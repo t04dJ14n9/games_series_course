@@ -24,7 +24,11 @@
     "command-line arguments",
     "Common User",
     "Online Services",
-    "Epic Online Services with Lyra"
+    "Epic Online Services with Lyra",
+    "Remote Procedure Calls",
+    "Networked Movement in Character Movement Component",
+    "Actor Relevancy",
+    "Networking Insights"
   ],
   "required_topic_consumers": {
     "Lyra for engine source builds": [
@@ -93,6 +97,45 @@
       "wiki_consumers": [
         "wiki/unreal-engine/ue58-sessions-eos-common-user-lyra.md"
       ]
+    },
+    {
+      "topic": "Remote Procedure Calls",
+      "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/remote-procedure-calls-in-unreal-engine",
+      "rationale": "The authority article requires Epic's UE 5.8 RPC execution, ownership, direction, and reliability rules as a direct source rather than inferring them from overview pages.",
+      "wiki_consumers": [
+        "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+      ]
+    },
+    {
+      "topic": "Networked Movement in Character Movement Component",
+      "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/understanding-networked-movement-in-the-character-movement-component-for-unreal-engine",
+      "rationale": "The authority article's prediction and correction path depends directly on Epic's UE 5.8 Character Movement Component networked-movement explanation.",
+      "wiki_consumers": [
+        "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+      ]
+    },
+    {
+      "topic": "Actor Relevancy",
+      "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-relevancy-in-unreal-engine",
+      "rationale": "The authority article needs Epic's UE 5.8 per-connection actor-relevancy rules to support its bandwidth and visibility model.",
+      "wiki_consumers": [
+        "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+      ]
+    },
+    {
+      "topic": "Networking Insights",
+      "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-insights-in-unreal-engine",
+      "rationale": "The testing article requires Epic's UE 5.8 Networking Insights capture and analysis workflow as a direct profiling source.",
+      "wiki_consumers": [
+        "wiki/unreal-engine/ue58-network-testing-debugging-profiling.md"
+      ]
+    }
+  ],
+  "unrecoverable_prerequisite_exclusions": [
+    {
+      "topic": "Character Movement Component anchor",
+      "href": "/documentation/404",
+      "rationale": "The live Epic prerequisite anchor exposes only /documentation/404, so no canonical source URL can be recovered without inventing a guessed slug; the working networked-movement page is selected explicitly instead."
     }
   ],
   "excluded_path_fragments": [

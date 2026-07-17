@@ -694,8 +694,9 @@ class GamesStudyPlanTests(unittest.TestCase):
         expected_index_row = (
             "| [Backend to Game-Backend Learning Path]"
             "(games-courses/backend-to-game-engine-learning-path.md) "
-            "| A detailed 18-week, 9–12-hour, evidence-gated route from backend "
-            "systems to authoritative Lyra game servers. | 2026-07-16 |"
+            "| A detailed 18-week, evidence-gated route from backend systems to "
+            "authoritative Lyra servers, paired with a comprehensive UE 5.8 "
+            "dedicated-server companion route. | 2026-07-17 |"
         )
         index_rows = [
             line
@@ -704,16 +705,46 @@ class GamesStudyPlanTests(unittest.TestCase):
         ]
         self.assertEqual(index_rows, [expected_index_row])
 
-        expected_log_suffix = (
+        historical_log_entry = (
             "\n## [2026-07-16] ingest | Backend to Game-Backend Learning Path\n"
             "\n"
             "## [2026-07-16] lint | 0 issues found, 0 auto-fixed\n"
         )
+        expected_log_suffix = (
+            "\n## [2026-07-17] ingest | UE 5.8 Dedicated-Server Handbook\n"
+            "- Added: Build, Cook, Package, and Run\n"
+            "- Added: Authority, Replication, RPCs, Ownership, and Movement\n"
+            "- Added: Iris and Replication Graph\n"
+            "- Added: Sessions, EOS, Common User, and Lyra\n"
+            "- Added: Testing, Network Emulation, Debugging, and Profiling\n"
+            "- Added: Deployment, Operations, Replays, and Security\n"
+            "- Updated: Backend to Game-Backend Learning Path\n"
+            "- Updated: GAMES104 Game-Engine Study Guide\n"
+            "\n"
+            "## [2026-07-17] lint | 0 issues found, 0 auto-fixed\n"
+        )
         log_text = LOG.read_text(encoding="utf-8")
+        self.assertIn(historical_log_entry, log_text)
         self.assertTrue(
             log_text.endswith(expected_log_suffix),
             "wiki/log.md does not end with the exact curriculum ingest/lint entries",
         )
+
+    def test_publishes_the_complete_ue58_documentation_route(self) -> None:
+        heading = "## UE 5.8 Dedicated-Server Documentation Route"
+        self.assertEqual(self.text.count(heading), 1)
+        targets = (
+            "../unreal-engine/ue58-dedicated-server-handbook.md",
+            "../unreal-engine/ue58-build-cook-package-run.md",
+            "../unreal-engine/ue58-authority-replication-rpcs.md",
+            "../unreal-engine/ue58-sessions-eos-common-user-lyra.md",
+            "../unreal-engine/ue58-network-testing-debugging-profiling.md",
+            "../unreal-engine/ue58-iris-and-replication-graph.md",
+            "../unreal-engine/ue58-deployment-operations-replays-security.md",
+        )
+        positions = [self.text.find(f"]({target})") for target in targets]
+        self.assertTrue(all(position >= 0 for position in positions), positions)
+        self.assertEqual(positions, sorted(positions))
 
 
 if __name__ == "__main__":

@@ -11,14 +11,13 @@ from pathlib import Path, PurePosixPath
 import re
 import sys
 from typing import Iterable
-from urllib.parse import urlparse
 
 
 MANIFEST_PATH = Path("raw/unreal-engine/ue58-dedicated-server-source-manifest.json")
 RAW_DIRECTORY = Path("raw/unreal-engine/ue58-dedicated-server")
 WIKI_DIRECTORY = Path("wiki/unreal-engine")
 UPDATED = "2026-07-17"
-LIVE_INGESTED_RECORDS = 32
+LIVE_INGESTED_RECORDS = 36
 REQUIRED_CATEGORIES = (
     "Basics",
     "Managing Sessions",
@@ -54,6 +53,10 @@ FORBIDDEN_CONTENT = (
 )
 MARKDOWN_LINK = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 URL = re.compile(r"https?://[^\s<>)\]]+", re.IGNORECASE)
+CANONICAL_EPIC_DOCUMENTATION_URL = re.compile(
+    r"https://dev\.epicgames\.com/documentation/en-us/unreal-engine/"
+    r"[a-z0-9]+(?:-[a-z0-9]+)*"
+)
 
 
 def _read_json(path: Path) -> tuple[dict[str, object] | None, list[str]]:
@@ -87,14 +90,7 @@ def _sha256(path: Path) -> str:
 
 
 def _is_epic_documentation_url(value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    parsed = urlparse(value)
-    return (
-        parsed.scheme.casefold() == "https"
-        and parsed.netloc.casefold() == "dev.epicgames.com"
-        and parsed.path.startswith("/documentation/")
-    )
+    return isinstance(value, str) and CANONICAL_EPIC_DOCUMENTATION_URL.fullmatch(value) is not None
 
 
 def _safe_relative(value: object) -> bool:
@@ -218,8 +214,11 @@ def _validate_manifest(root: Path, expected_ingested_records: int) -> list[str]:
             issues.append(f"missing category: {category}")
     for number, record in enumerate(records, start=1):
         label = f"manifest record {number}"
-        if not _is_epic_documentation_url(record.get("canonical_url")):
+        canonical_url = record.get("canonical_url")
+        if not _is_epic_documentation_url(canonical_url):
             issues.append(f"{label} has non-Epic canonical_url")
+        elif record.get("id") != str(canonical_url).rsplit("/", 1)[-1]:
+            issues.append(f"{label} id must match canonical slug")
         if record.get("scope_reason") not in ALLOWED_SCOPE_REASONS:
             issues.append(f"{label} has invalid scope_reason")
         status = record.get("status")
@@ -232,11 +231,21 @@ def _validate_manifest(root: Path, expected_ingested_records: int) -> list[str]:
                 issues.append(f"{label} has invalid raw_sha256")
             if not isinstance(record.get("version_evidence"), str) or not record["version_evidence"].strip():
                 issues.append(f"{label} has empty version evidence")
+        elif status in ALLOWED_STATUSES:
+            forbidden = tuple(
+                field for field in ("raw_path", "raw_sha256", "content_sha256")
+                if field in record
+            )
+            if forbidden:
+                issues.append(
+                    f"{label} non-ingested record contains forbidden source fields: "
+                    f"{', '.join(forbidden)}"
+                )
     return issues
 
 
 def validate_manifest(root: Path) -> list[str]:
-    """Validate the canonical live manifest, which always contains 32 sources."""
+    """Validate the canonical live manifest against the pinned corpus count."""
     return _validate_manifest(root, LIVE_INGESTED_RECORDS)
 
 
@@ -307,7 +316,12 @@ def _article_requirements(root: Path, article: str) -> tuple[list[str], set[str]
         issues.append(f"wiki article must contain one H1: {article}")
     if f"Updated: {UPDATED}" not in text:
         issues.append(f"wiki article missing Updated: {UPDATED}: {article}")
-    for heading in ("Sources", "Raw", "Backend lens", "Lyra trace", "Verification exercise"):
+    metadata = _metadata(text)
+    if not metadata.get("sources"):
+        issues.append(f"wiki article missing Sources metadata: {article}")
+    if not metadata.get("raw"):
+        issues.append(f"wiki article missing Raw metadata: {article}")
+    for heading in ("Backend lens", "Lyra trace", "Verification exercise"):
         if not re.search(rf"^##+\s+{re.escape(heading)}\s*$", text, re.IGNORECASE | re.MULTILINE):
             issues.append(f"wiki article missing {heading} heading: {article}")
     if "```mermaid" not in text:
@@ -327,10 +341,14 @@ def _article_requirements(root: Path, article: str) -> tuple[list[str], set[str]
             continue
         if not target.is_file():
             issues.append(f"broken wiki link: {article} -> {destination}")
-    return issues, _raw_links(root, path, text)
+    return issues, _raw_links(root, path, metadata.get("raw", ""))
 
 
-def _validate_index(root: Path) -> list[str]:
+def _validate_index(
+    root: Path,
+    manifest_source_counts: dict[str, int],
+    article_source_counts: dict[str, int],
+) -> list[str]:
     path = root / "wiki/index.md"
     if not path.is_file():
         return ["missing index entry: wiki/index.md"]
@@ -338,21 +356,42 @@ def _validate_index(root: Path) -> list[str]:
     issues = _escaped_link_issues(root, path, text, "index")
     rows: Counter[str] = Counter()
     dates: dict[str, str] = {}
+    source_counts: dict[str, int | None] = {}
     for line in text.splitlines():
-        match = re.match(r"^\|\s*\[[^]]+\]\(([^)]+)\)\s*\|.*\|\s*([^|]+)\|\s*$", line)
+        match = re.match(
+            r"^\|\s*\[[^]]+\]\(([^)]+)\)\s*\|\s*[^|]*\|\s*([^|]*)\|\s*([^|]+)\|\s*$",
+            line,
+        )
         if match:
             target = _resolve(root, path, match.group(1))
             if target is not None:
                 relative = target.relative_to(root.resolve()).as_posix()
                 rows[relative] += 1
-                dates[relative] = match.group(2).strip()
+                source_count = match.group(2).strip()
+                source_counts[relative] = int(source_count) if source_count.isdigit() else None
+                dates[relative] = match.group(3).strip()
     for article in ARTICLES:
         if rows[article] == 0:
             issues.append(f"missing index entry: {article}")
         elif rows[article] > 1:
             issues.append(f"duplicate index entry: {article}")
-        elif dates[article] != UPDATED:
-            issues.append(f"index entry date must be {UPDATED}: {article}")
+        else:
+            if dates[article] != UPDATED:
+                issues.append(f"index entry date must be {UPDATED}: {article}")
+            index_count = source_counts.get(article)
+            manifest_count = manifest_source_counts.get(article)
+            article_count = article_source_counts.get(article)
+            if (
+                index_count is None
+                or manifest_count is None
+                or article_count is None
+                or index_count != manifest_count
+                or index_count != article_count
+            ):
+                issues.append(
+                    f"index source count mismatch: {article} "
+                    f"(index={index_count}, manifest={manifest_count}, article={article_count})"
+                )
     return issues
 
 
@@ -404,6 +443,7 @@ def validate_wiki(root: Path) -> list[str]:
         article_raw_links[article] = raw_links
         missing_articles = missing_articles or not (root / article).is_file()
     payload, manifest_issues = _manifest(root)
+    manifest_source_counts: Counter[str] = Counter()
     if payload is not None and not missing_articles:
         expected_by_article = {article: set() for article in ARTICLES}
         for record in _records(payload):
@@ -414,6 +454,7 @@ def validate_wiki(root: Path) -> list[str]:
             for consumer in consumers:
                 if consumer in expected_by_article:
                     expected_by_article[consumer].add(raw_path)
+                    manifest_source_counts[consumer] += 1
             actual = {article for article, links in article_raw_links.items() if raw_path in links}
             expected = set(consumers)
             if not actual:
@@ -426,7 +467,11 @@ def validate_wiki(root: Path) -> list[str]:
                 issues.append(f"missing raw link in article: {article} -> {raw_path}")
             for raw_path in sorted(actual - expected):
                 issues.append(f"unexpected raw link in article: {article} -> {raw_path}")
-    issues.extend(_validate_index(root))
+    issues.extend(_validate_index(
+        root,
+        dict(manifest_source_counts),
+        {article: len(raw_links) for article, raw_links in article_raw_links.items()},
+    ))
     issues.extend(_validate_log(root))
     return issues
 

@@ -93,9 +93,14 @@ def wiki_text(name: str, raw_paths: list[str]) -> str:
     peers = [other for other in ARTICLES if other != name][:2]
     see_also = "\n".join(f"- [{peer[:-3]}]({peer})" for peer in peers)
     raw_links = "\n".join(f"- [Archived source](../../{raw_path})" for raw_path in raw_paths)
+    raw_metadata = "; ".join(
+        f"[Archived source](../../{raw_path})" for raw_path in raw_paths
+    )
     return f"""# {name[:-3].replace('-', ' ').title()}
 
-Updated: {DATE}
+> Sources: Epic Games, Unreal Engine 5.8 documentation, {DATE}
+> Raw: {raw_metadata}
+> Updated: {DATE}
 
 ## Sources
 
@@ -189,12 +194,14 @@ class FixtureRepository:
             target.write_text(wiki_text(target.name, raw_paths), encoding="utf-8")
 
         rows = "\n".join(
-            f"| [{name[:-3]}](unreal-engine/{name}) | Fixture article | {DATE} |"
+            f"| [{name[:-3]}](unreal-engine/{name}) | Fixture article | "
+            f"{len(by_article[article_path(name)])} | {DATE} |"
             for name in ARTICLES
         )
         (self.root / "wiki/index.md").parent.mkdir(parents=True, exist_ok=True)
         (self.root / "wiki/index.md").write_text(
-            "# Knowledge Base Index\n\n| Article | Summary | Updated |\n|---|---|---|\n" + rows + "\n",
+            "# Knowledge Base Index\n\n| Article | Summary | Sources | Updated |\n"
+            "|---|---|---:|---|\n" + rows + "\n",
             encoding="utf-8",
         )
         additions = "\n".join(f"- Added: {title}" for title in ADDED_ARTICLES)
@@ -226,6 +233,18 @@ def mutate(name: str) -> Path:
         payload = json.loads(manifest.read_text(encoding="utf-8"))
         payload["records"][1]["canonical_url"] = payload["records"][0]["canonical_url"]
         manifest.write_text(json.dumps(payload), encoding="utf-8")
+    elif name in {"canonical_url_query", "canonical_url_fragment", "canonical_url_legacy_path"}:
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        if name == "canonical_url_query":
+            payload["records"][0]["canonical_url"] += "?lang=en-US"
+        elif name == "canonical_url_fragment":
+            payload["records"][0]["canonical_url"] += "#overview"
+        else:
+            payload["records"][0]["canonical_url"] = payload["records"][0][
+                "canonical_url"
+            ].replace("/documentation/en-us/unreal-engine/", "/documentation/unreal-engine/")
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
     elif name == "missing_id":
         manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
         payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -235,6 +254,35 @@ def mutate(name: str) -> Path:
         manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
         payload = json.loads(manifest.read_text(encoding="utf-8"))
         payload["records"][1]["id"] = payload["records"][0]["id"]
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
+    elif name == "noncanonical_id":
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["records"][0]["id"] = "arbitrary-unique-id"
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
+    elif name == "non_ingested_source_fields":
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["records"].append({
+            "id": "unavailable-prerequisite",
+            "canonical_url": (
+                "https://dev.epicgames.com/documentation/en-us/unreal-engine/"
+                "unavailable-prerequisite"
+            ),
+            "category": "Network Multiplayer Programming",
+            "scope_reason": "required_prerequisite",
+            "status": "unavailable",
+            "status_reason": "HTTP 404",
+            "title": "",
+            "ue_version": None,
+            "version_evidence": "",
+            "wiki_consumers": [],
+            "raw_path": (
+                "raw/unreal-engine/ue58-dedicated-server/unavailable-prerequisite.md"
+            ),
+            "raw_sha256": "0" * 64,
+            "content_sha256": "1" * 64,
+        })
         manifest.write_text(json.dumps(payload), encoding="utf-8")
     elif name == "remove_category":
         manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
@@ -250,8 +298,9 @@ def mutate(name: str) -> Path:
         path = root / article_path(ARTICLES[0])
         path.write_text(
             path.read_text(encoding="utf-8").replace(
-                "```mermaid",
-                "- [Unexpected source](../../raw/unreal-engine/ue58-dedicated-server/fixture-1.md)\n\n```mermaid",
+                "\n> Updated:",
+                "; [Unexpected source](../../raw/unreal-engine/ue58-dedicated-server/fixture-1.md)\n> Updated:",
+                1,
             ),
             encoding="utf-8",
         )
@@ -287,6 +336,16 @@ def mutate(name: str) -> Path:
     elif name == "missing_image":
         path = root / article_path(ARTICLES[0])
         path.write_text(path.read_text(encoding="utf-8") + "\n![missing](missing.png)\n", encoding="utf-8")
+    elif name in {"missing_sources_metadata", "missing_raw_metadata"}:
+        path = root / article_path(ARTICLES[0])
+        prefix = "> Sources:" if name == "missing_sources_metadata" else "> Raw:"
+        path.write_text(
+            "\n".join(
+                line for line in path.read_text(encoding="utf-8").splitlines()
+                if not line.startswith(prefix)
+            ) + "\n",
+            encoding="utf-8",
+        )
     elif name == "remove_record_preserves_categories":
         manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
         payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -300,6 +359,12 @@ def mutate(name: str) -> Path:
     elif name == "remove_index":
         path = root / "wiki/index.md"
         path.write_text("\n".join(path.read_text(encoding="utf-8").splitlines()[:-1]) + "\n", encoding="utf-8")
+    elif name in {"wrong_index_source_count", "missing_index_source_count"}:
+        path = root / "wiki/index.md"
+        text = path.read_text(encoding="utf-8")
+        expected = f"| 2 | {DATE} |"
+        replacement = f"| 99 | {DATE} |" if name == "wrong_index_source_count" else f"|  | {DATE} |"
+        path.write_text(text.replace(expected, replacement, 1), encoding="utf-8")
     elif name == "remove_log":
         path = root / "wiki/log.md"
         path.unlink()
@@ -321,11 +386,27 @@ class VerifierTests(unittest.TestCase):
     def test_duplicate_canonical_url_fails(self):
         self.assertHasIssue(mutate("duplicate_url"), "duplicate canonical_url")
 
+    def test_manifest_requires_exact_canonical_epic_urls(self):
+        for mutation in (
+            "canonical_url_query", "canonical_url_fragment", "canonical_url_legacy_path",
+        ):
+            with self.subTest(mutation=mutation):
+                self.assertHasIssue(mutate(mutation), "non-Epic canonical_url")
+
     def test_manifest_requires_nonempty_ids(self):
         self.assertHasIssue(mutate("missing_id"), "invalid id")
 
     def test_manifest_ids_must_be_unique(self):
         self.assertHasIssue(mutate("duplicate_id"), "duplicate id")
+
+    def test_manifest_id_must_equal_the_canonical_url_slug(self):
+        self.assertHasIssue(mutate("noncanonical_id"), "id must match canonical slug")
+
+    def test_non_ingested_records_forbid_raw_hash_and_content_fields(self):
+        self.assertHasIssue(
+            mutate("non_ingested_source_fields"),
+            "non-ingested record contains forbidden source fields",
+        )
 
     def test_missing_category_fails(self):
         self.assertHasIssue(mutate("remove_category"), "missing category")
@@ -365,6 +446,10 @@ class VerifierTests(unittest.TestCase):
     def test_relative_markdown_image_links_must_resolve(self):
         self.assertHasIssue(mutate("missing_image"), "broken wiki link")
 
+    def test_article_requires_sources_and_raw_metadata_lines(self):
+        self.assertHasIssue(mutate("missing_sources_metadata"), "missing Sources metadata")
+        self.assertHasIssue(mutate("missing_raw_metadata"), "missing Raw metadata")
+
     def test_manifest_requires_declared_ingested_record_count(self):
         self.assertHasIssue(mutate("remove_record_preserves_categories"), "ingested record count")
 
@@ -372,7 +457,7 @@ class VerifierTests(unittest.TestCase):
         root = mutate("tamper_expected_count")
         self.addCleanup(shutil.rmtree, root.parent)
         issues = MODULE.validate_manifest(root)
-        self.assertTrue(any("ingested record count must be 32" in issue for issue in issues), issues)
+        self.assertTrue(any("ingested record count must be 36" in issue for issue in issues), issues)
 
     def test_pass_count_uses_only_ingested_records(self):
         with fixture_repository() as root:
@@ -395,6 +480,10 @@ class VerifierTests(unittest.TestCase):
     def test_index_and_log_contracts_fail_when_missing(self):
         self.assertHasIssue(mutate("remove_index"), "missing index entry")
         self.assertHasIssue(mutate("remove_log"), "missing ingest log entry")
+
+    def test_index_source_counts_are_derived_from_manifest_and_article_consumers(self):
+        self.assertHasIssue(mutate("wrong_index_source_count"), "index source count")
+        self.assertHasIssue(mutate("missing_index_source_count"), "index source count")
 
     def test_existing_learning_paths_link_to_ue58_handbook(self):
         for path in (
@@ -426,3 +515,52 @@ class VerifierTests(unittest.TestCase):
         self.assertIn("## unreal-engine", index)
         for article in ARTICLES:
             self.assertEqual(index.count(article), 1)
+
+    def test_live_index_declares_the_design_source_counts(self):
+        index_lines = (ROOT / "wiki/index.md").read_text(encoding="utf-8").splitlines()
+        expected = {
+            "ue58-dedicated-server-handbook.md": 7,
+            "ue58-build-cook-package-run.md": 7,
+            "ue58-authority-replication-rpcs.md": 10,
+            "ue58-iris-and-replication-graph.md": 5,
+            "ue58-sessions-eos-common-user-lyra.md": 4,
+            "ue58-network-testing-debugging-profiling.md": 9,
+            "ue58-deployment-operations-replays-security.md": 3,
+        }
+        for article, count in expected.items():
+            with self.subTest(article=article):
+                row = next(line for line in index_lines if article in line)
+                self.assertRegex(row, rf"\|\s*{count}\s*\|\s*{DATE}\s*\|$")
+
+    def test_live_manifest_and_raw_tree_include_the_four_corrected_companions(self):
+        manifest_path = (
+            ROOT / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        )
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        expected = {
+            "remote-procedure-calls-in-unreal-engine": [
+                "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+            ],
+            "understanding-networked-movement-in-the-character-movement-component-for-unreal-engine": [
+                "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+            ],
+            "actor-relevancy-in-unreal-engine": [
+                "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+            ],
+            "networking-insights-in-unreal-engine": [
+                "wiki/unreal-engine/ue58-network-testing-debugging-profiling.md"
+            ],
+        }
+        records = {record["id"]: record for record in payload["records"]}
+        self.assertEqual(MODULE.ingested_record_count(payload), 36)
+        for identifier, consumers in expected.items():
+            with self.subTest(identifier=identifier):
+                record = records.get(identifier)
+                self.assertIsNotNone(record)
+                assert record is not None
+                self.assertEqual(record["status"], "ingested")
+                self.assertEqual(record["scope_reason"], "explicit_companion")
+                self.assertEqual(record["wiki_consumers"], consumers)
+                raw_path = ROOT / record["raw_path"]
+                self.assertTrue(raw_path.is_file())
+                self.assertEqual(hashlib.sha256(raw_path.read_bytes()).hexdigest(), record["raw_sha256"])

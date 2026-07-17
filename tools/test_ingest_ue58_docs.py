@@ -230,6 +230,25 @@ class RawRecordTests(unittest.TestCase):
             ["UnrealEditor.exe", "UnrealEditor.exe"],
         )
 
+    def test_command_fence_is_longer_than_backtick_runs_in_the_exact_source(self):
+        command = "before\n```\nafter"
+        page = MODULE.extract_page(
+            "<title>Fence | Unreal Engine 5.8 Documentation</title><main>"
+            f"<h1>Fence</h1><h2>Build</h2><pre>{command}</pre></main>",
+            DEDICATED_SERVER_URL,
+        )
+        curation = MODULE.CurationRecord(
+            DEDICATED_SERVER_URL,
+            (MODULE.CuratedSection("Build", ("Retain the exact nested fence example.",)),),
+            (MODULE.CuratedCommand("Show nested Markdown", "markdown", command),),
+            (),
+            (),
+        )
+
+        text = MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
+
+        self.assertIn("````markdown\nbefore\n```\nafter\n````", text)
+
     def test_prerequisite_uses_topic_label_instead_of_inherited_taxonomy_category(self):
         row = replace(
             accepted_row(),
@@ -410,7 +429,7 @@ class RawRecordTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exactly match"):
                 INGEST.install_raw_tree(generated, root / "repository")
 
-    def test_render_preserves_fetched_gap_hash_and_rejects_stale_ingested_cache(self):
+    def test_render_omits_source_fields_from_gaps_and_rejects_stale_ingested_cache(self):
         def write_cache(cache_dir, url, html):
             html_path, metadata_path = INGEST._cache_paths(cache_dir, url)
             html_path.parent.mkdir(parents=True, exist_ok=True)
@@ -443,7 +462,10 @@ class RawRecordTests(unittest.TestCase):
             INGEST.render_raw_tree(SCOPE, cache_dir, report_path, curation_dir, output, "2026-07-17")
             manifest = json.loads((output / "source-manifest.json").read_text(encoding="utf-8"))
             gap = next(record for record in manifest["records"] if record["status"] == "version_mismatch")
-            self.assertEqual(gap["content_sha256"], MODULE.extract_page(fixture("version-mismatch.html"), WRONG_VERSION_URL).content_sha256)
+            self.assertTrue(
+                {"raw_path", "raw_sha256", "content_sha256"}.isdisjoint(gap),
+                gap,
+            )
 
             stale_report = INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (accepted_row(),), {}, {}, ())
             report_path.write_text(json.dumps(INGEST.report_as_json(stale_report)), encoding="utf-8")
@@ -452,7 +474,7 @@ class RawRecordTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no longer matches"):
                 INGEST.render_raw_tree(SCOPE, stale_cache, report_path, curation_dir, root / "stale-output", "2026-07-17")
 
-    def test_fixture_tree_render_hashes_every_raw_record_in_manifest(self):
+    def test_fixture_tree_render_satisfies_the_manifest_contract(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cache_dir = root / "cache"
@@ -484,10 +506,19 @@ class RawRecordTests(unittest.TestCase):
             self.assertEqual(manifest["collected"], "2026-07-17")
             self.assertEqual(len(manifest["records"]), 1)
             record = manifest["records"][0]
+            self.assertEqual(record.get("id"), "dedicated-server-setup")
             raw = output / record["raw_path"]
             self.assertIn(raw, files)
             self.assertEqual(record["raw_sha256"], hashlib.sha256(raw.read_bytes()).hexdigest())
             self.assertEqual(record["content_sha256"], extracted_page().content_sha256)
+            self.assertEqual(set(INGEST._generated_files(output)), set(files))
+
+    def test_build_manifest_assigns_the_stable_canonical_slug_id(self):
+        manifest = MODULE.build_manifest(
+            (accepted_row(),), {DEDICATED_SERVER_URL: "# raw\n"}, "2026-07-17", ("Basics",),
+        )
+
+        self.assertEqual(manifest["records"][0].get("id"), "dedicated-server-setup")
 
     def test_manifest_uses_scope_category_order_and_retains_fetched_gap_hash(self):
         mismatch = INGEST.DiscoveryRow(
@@ -528,6 +559,64 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(cached.status, "cached")
             self.assertEqual(session.request_count, 2)
             self.assertEqual(result.cache_path.name, f"{expected_name}.html")
+
+    def test_path_changing_epic_redirect_can_render_from_the_final_url_cache(self):
+        old_url = (
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/old-dedicated-server-slug"
+        )
+        final_url = (
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/new-dedicated-server-slug"
+        )
+        redirected = response(200, fixture("dedicated-server.html"), final_url)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache_dir = root / "cache"
+            fetched = INGEST.fetch_page(FakeSession([redirected]), old_url, cache_dir, retries=1)
+
+            self.assertEqual(fetched.requested_url, old_url)
+            self.assertEqual(fetched.final_url, final_url)
+            final_cached = INGEST._cached_result(final_url, cache_dir)
+            self.assertIsNotNone(final_cached)
+            assert final_cached is not None
+            self.assertEqual(final_cached.final_url, final_url)
+            _, requested_metadata = INGEST._cache_paths(cache_dir, old_url)
+            self.assertEqual(
+                json.loads(requested_metadata.read_text(encoding="utf-8"))["requested_url"],
+                old_url,
+            )
+
+            row = replace(
+                accepted_row(), canonical_url=final_url, discovered_url=old_url,
+            )
+            report_path = root / "discovery.json"
+            report_path.write_text(
+                json.dumps(INGEST.report_as_json(INGEST.DiscoveryReport(
+                    SCOPE["seed_url"], "5.8", (row,), {"Basics": 1}, {"ingested": 1}, (),
+                ))),
+                encoding="utf-8",
+            )
+            curation_dir = root / "curation"
+            curation_dir.mkdir()
+            curation_dir.joinpath("new-dedicated-server-slug.json").write_text(json.dumps({
+                "canonical_url": final_url,
+                "technical_sections": [{
+                    "source_heading": "Build",
+                    "notes": ["Create the dedicated server build target."],
+                }],
+                "commands": [],
+                "constraints": [],
+                "related_official_urls": [],
+            }), encoding="utf-8")
+            output = root / "generated"
+
+            files = INGEST.render_raw_tree(
+                SCOPE, cache_dir, report_path, curation_dir, output, "2026-07-17",
+            )
+
+            self.assertIn(
+                output / "raw/unreal-engine/ue58-dedicated-server/new-dedicated-server-slug.md",
+                files,
+            )
 
     def test_cache_reuses_any_successful_html_2xx_response(self):
         for status_code in (201, 202):
@@ -673,13 +762,16 @@ class DiscoveryTests(unittest.TestCase):
                 url, url, "fetched", 200, fixture("dedicated-server.html"), None, "fixture", ""
             )
 
-        report = INGEST.select_companions(
-            INGEST.DiscoveryReport(
-                SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, (),
-            ),
-            scope,
-            fetch,
-        )
+        try:
+            report = INGEST.select_companions(
+                INGEST.DiscoveryReport(
+                    SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, (),
+                ),
+                scope,
+                fetch,
+            )
+        except ValueError as error:
+            self.fail(f"explicit companion duplicated its one-hop candidate: {error}")
         companions = {
             row.companion_topic: row for row in report.pages
             if row.scope_reason == "required_prerequisite"
@@ -823,6 +915,48 @@ class DiscoveryTests(unittest.TestCase):
         self.assertIn(explicit_rationale, explicit.status_reason)
         self.assertEqual(explicit.wiki_consumers, (sessions,))
 
+    def test_explicit_companion_wins_when_the_same_url_is_also_a_one_hop_candidate(self):
+        topic = "Networking Insights"
+        target = (
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/"
+            "networking-insights-in-unreal-engine"
+        )
+        testing = "wiki/unreal-engine/ue58-network-testing-debugging-profiling.md"
+        scope = dict(
+            SCOPE,
+            required_companion_topics=[topic],
+            required_topic_annotations=[],
+            explicit_companions=[{
+                "topic": topic,
+                "canonical_url": target,
+                "rationale": "Use the direct UE 5.8 profiling source.",
+                "wiki_consumers": [testing],
+            }],
+        )
+        source = replace(
+            accepted_row(),
+            outgoing_links=(MODULE.OfficialLink(topic, target),),
+        )
+
+        def fetch(url: str):
+            html = (
+                "<title>Networking Insights | Unreal Engine 5.8 Documentation</title>"
+                "<main><h1>Networking Insights</h1></main>"
+            )
+            return INGEST.FetchResult(url, url, "fetched", 200, html, None, "fixture", "")
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(
+                SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, (),
+            ),
+            scope,
+            fetch,
+        )
+        rows = [row for row in report.pages if row.canonical_url == target]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].scope_reason, "explicit_companion")
+        self.assertEqual(rows[0].wiki_consumers, (testing,))
+
     def test_live_scope_declares_reviewable_explicit_companion_decisions(self):
         self.assertIn("required_topic_annotations", SCOPE)
         self.assertIn("explicit_companions", SCOPE)
@@ -843,12 +977,63 @@ class DiscoveryTests(unittest.TestCase):
                 "Common User",
                 "Online Services",
                 "Epic Online Services with Lyra",
+                "Remote Procedure Calls",
+                "Networked Movement in Character Movement Component",
+                "Actor Relevancy",
+                "Networking Insights",
             },
         )
-        self.assertEqual(len({entry["canonical_url"] for entry in explicit}), 5)
+        self.assertEqual(len({entry["canonical_url"] for entry in explicit}), 9)
         for entry in annotations + explicit:
             self.assertTrue(entry["rationale"].strip())
             self.assertTrue(entry["wiki_consumers"])
+
+        exclusions = SCOPE["unrecoverable_prerequisite_exclusions"]
+        self.assertEqual(len(exclusions), 1)
+        self.assertEqual(exclusions[0]["href"], "/documentation/404")
+        self.assertIn("Character Movement Component", exclusions[0]["topic"])
+        self.assertTrue(exclusions[0]["rationale"].strip())
+        self.assertNotIn(
+            "character-movement-component-in-unreal-engine",
+            json.dumps(SCOPE),
+        )
+
+    def test_corrected_live_sources_discover_as_explicit_ue58_companions(self):
+        topics = (
+            "Remote Procedure Calls",
+            "Networked Movement in Character Movement Component",
+            "Actor Relevancy",
+            "Networking Insights",
+        )
+        scope = dict(
+            SCOPE,
+            required_companion_topics=list(topics),
+            required_topic_annotations=[],
+            explicit_companions=[
+                entry for entry in SCOPE["explicit_companions"] if entry["topic"] in topics
+            ],
+        )
+        source = accepted_row()
+
+        def fetch(url: str):
+            title = url.rsplit("/", 1)[-1].replace("-", " ").title()
+            html = (
+                f"<title>{title} | Unreal Engine 5.8 Documentation</title>"
+                f"<main><h1>{title}</h1></main>"
+            )
+            return INGEST.FetchResult(url, url, "fetched", 200, html, None, "fixture", "")
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(
+                SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, (),
+            ),
+            scope,
+            fetch,
+        )
+        corrected = [row for row in report.pages if row.companion_topic in topics]
+        self.assertEqual({row.companion_topic for row in corrected}, set(topics))
+        self.assertTrue(all(row.status == "ingested" for row in corrected))
+        self.assertTrue(all(row.scope_reason == "explicit_companion" for row in corrected))
 
 
 class CanonicalizationTests(unittest.TestCase):

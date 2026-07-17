@@ -127,21 +127,28 @@ def _cached_result(requested_url: str, cache_dir: Path) -> FetchResult | None:
 def _cache_response(
     cache_dir: Path, canonical_url: str, response: requests.Response, html_bytes: bytes
 ) -> Path:
-    page_path, metadata_path = _cache_paths(cache_dir, canonical_url)
-    page_path.parent.mkdir(parents=True, exist_ok=True)
+    final_url = canonicalize_epic_url(response.url)
     content_sha256 = sha256(html_bytes).hexdigest()
     metadata = {
         "requested_url": canonical_url,
-        "final_url": canonicalize_epic_url(response.url),
+        "final_url": final_url,
         "retrieved_at": datetime.now(UTC).isoformat(),
         "etag": response.headers.get("ETag", ""),
         "last_modified": response.headers.get("Last-Modified", ""),
         "status_code": response.status_code,
         "content_sha256": content_sha256,
     }
-    page_path.write_bytes(html_bytes)
-    metadata_path.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return page_path
+    cache_keys = tuple(dict.fromkeys((canonical_url, final_url)))
+    cached_paths: list[Path] = []
+    for cache_key in cache_keys:
+        page_path, metadata_path = _cache_paths(cache_dir, cache_key)
+        page_path.parent.mkdir(parents=True, exist_ok=True)
+        page_path.write_bytes(html_bytes)
+        metadata_path.write_text(
+            json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+        )
+        cached_paths.append(page_path)
+    return cached_paths[0]
 
 
 def fetch_page(
@@ -498,10 +505,18 @@ def select_companions(
     report, annotated_mask, configured_candidate_mask = _annotate_required_topics(
         report, scope, topic_masks
     )
+    explicit_urls = {
+        decision[1]
+        for payload in scope.get("explicit_companions", ())
+        if (decision := _configured_decision(
+            payload, set(topic_masks), "explicit_companions"
+        )) is not None
+    }
     accepted = tuple(row for row in report.pages if row.status == "ingested")
     known_pages = {row.canonical_url: row for row in accepted}
     raw_links = [
         (source, link) for source in accepted for link in source.outgoing_links
+        if link.url not in explicit_urls
     ]
     inspections: dict[str, _CandidateInspection] = {}
     for _, link in raw_links:
@@ -728,8 +743,10 @@ def _generated_files(generated_dir: Path) -> tuple[Path, ...]:
         raw_path = record.get("raw_path")
         raw_sha256 = record.get("raw_sha256")
         if record["status"] != "ingested":
-            if raw_path is not None or raw_sha256 is not None:
-                raise ValueError("non-ingested manifest record must not name a raw record")
+            if any(
+                field in record for field in ("raw_path", "raw_sha256", "content_sha256")
+            ):
+                raise ValueError("non-ingested manifest record must not contain source fields")
             continue
         if (
             not isinstance(raw_path, str) or not raw_path.startswith(prefix) or "/../" in raw_path
@@ -819,7 +836,7 @@ def render_raw_tree(
     for record in manifest["records"]:
         assert isinstance(record, dict)
         page_curation = pages.get(record["canonical_url"])
-        if page_curation is not None:
+        if record["status"] == "ingested" and page_curation is not None:
             page, curation = page_curation
             record["published"] = page.published or "Unknown"
             record["content_sha256"] = page.content_sha256

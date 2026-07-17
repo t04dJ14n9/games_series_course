@@ -23,12 +23,12 @@ Official GAMES course materials and role-oriented study paths for graphics, engi
 
 First-party Unreal Engine 5.8 networking, Lyra, dedicated-server, testing, and operations guidance for backend engineers.
 
-| Article | Summary | Updated |
-|---------|---------|---------|
-| [UE 5.8 Dedicated-Server Handbook](unreal-engine/ue58-dedicated-server-handbook.md) | Entry route to authoritative match-server architecture, Lyra setup boundaries, platform evidence lanes, and a two-client verification contract. | 2026-07-17 |
-| [Build, Cook, Package, and Run](unreal-engine/ue58-build-cook-package-run.md) | Target-specific guidance for source builds, cooked content, staging, packaging, launch arguments, maps, ports, and artifact identity. | 2026-07-17 |
-| [Authority, Replication, RPCs, Ownership, and Movement](unreal-engine/ue58-authority-replication-rpcs.md) | A server-authority model for replicated state, RPC routing, ownership, subobjects, dormancy, prediction, correction, and validation. | 2026-07-17 |
-| [Sessions, EOS, Common User, and Lyra](unreal-engine/ue58-sessions-eos-common-user-lyra.md) | Control-plane guidance for identity, sessions, EOS, Common User, travel, Lyra experience activation, recovery, and secret boundaries. | 2026-07-17 |
-| [Testing, Network Emulation, Debugging, and Profiling](unreal-engine/ue58-network-testing-debugging-profiling.md) | Evidence-driven test lanes for separate processes, packet impairment, connection diagnostics, profiling, replication debugging, and automation. | 2026-07-17 |
-| [Iris and Replication Graph](unreal-engine/ue58-iris-and-replication-graph.md) | A measured choice guide for generic replication, Replication Graph, and the Experimental opt-in Iris path, including their incompatibility. | 2026-07-17 |
-| [Deployment, Operations, Replays, and Security](unreal-engine/ue58-deployment-operations-replays-security.md) | Production-boundary guidance for readiness, fleet integration, observability, shutdown, replays, persistence, rollout, and abuse resistance. | 2026-07-17 |
+| Article | Summary | Sources | Updated |
+|---------|---------|--------:|---------|
+| [UE 5.8 Dedicated-Server Handbook](unreal-engine/ue58-dedicated-server-handbook.md) | Entry route to authoritative match-server architecture, Lyra setup boundaries, platform evidence lanes, and a two-client verification contract. | 7 | 2026-07-17 |
+| [Build, Cook, Package, and Run](unreal-engine/ue58-build-cook-package-run.md) | Target-specific guidance for source builds, cooked content, staging, packaging, launch arguments, maps, ports, and artifact identity. | 7 | 2026-07-17 |
+| [Authority, Replication, RPCs, Ownership, and Movement](unreal-engine/ue58-authority-replication-rpcs.md) | A server-authority model for replicated state, RPC routing, ownership, subobjects, dormancy, prediction, correction, and validation. | 10 | 2026-07-17 |
+| [Sessions, EOS, Common User, and Lyra](unreal-engine/ue58-sessions-eos-common-user-lyra.md) | Control-plane guidance for identity, sessions, EOS, Common User, travel, Lyra experience activation, recovery, and secret boundaries. | 4 | 2026-07-17 |
+| [Testing, Network Emulation, Debugging, and Profiling](unreal-engine/ue58-network-testing-debugging-profiling.md) | Evidence-driven test lanes for separate processes, packet impairment, connection diagnostics, profiling, replication debugging, and automation. | 9 | 2026-07-17 |
+| [Iris and Replication Graph](unreal-engine/ue58-iris-and-replication-graph.md) | A measured choice guide for generic replication, Replication Graph, and the Experimental opt-in Iris path, including their incompatibility. | 5 | 2026-07-17 |
+| [Deployment, Operations, Replays, and Security](unreal-engine/ue58-deployment-operations-replays-security.md) | Production-boundary guidance for readiness, fleet integration, observability, shutdown, replays, persistence, rollout, and abuse resistance. | 3 | 2026-07-17 |
