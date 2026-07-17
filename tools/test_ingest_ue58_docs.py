@@ -282,6 +282,35 @@ class DiscoveryTests(unittest.TestCase):
         companions = [row for row in report.pages if row.scope_reason == "required_prerequisite"]
         self.assertEqual([row.canonical_url for row in companions], [verified])
 
+    def test_invalid_candidate_overlap_keeps_a_gap_for_its_unvalidated_topic(self):
+        topics = ("alpha", "beta")
+        scope = dict(SCOPE, required_companion_topics=list(topics))
+        valid = "https://dev.epicgames.com/documentation/en-us/unreal-engine/valid-alpha"
+        invalid = "https://dev.epicgames.com/documentation/en-us/unreal-engine/invalid-alpha-beta"
+        source = INGEST.DiscoveryRow(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture", SCOPE["seed_url"], (),
+            (MODULE.OfficialLink("alpha", valid), MODULE.OfficialLink("alpha beta", invalid)),
+        )
+        pages = {
+            valid: "<title>Alpha | Unreal Engine 5.8 Documentation</title><main><h1>Alpha</h1></main>",
+            invalid: "<title>Alpha Beta | Unreal Engine 5.7 Documentation</title><main><h1>Alpha Beta</h1></main>",
+        }
+
+        def fetch(url: str):
+            return INGEST.FetchResult(url, url, "fetched", 200, pages[url], None, "fixture", "")
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, ()),
+            scope,
+            fetch,
+        )
+        gaps = [row for row in report.pages if row.status == "version_mismatch"]
+        self.assertEqual(report.missing_companion_topics, ("beta",))
+        self.assertEqual(len(gaps), 1)
+        self.assertEqual(gaps[0].canonical_url, invalid)
+        self.assertEqual(gaps[0].companion_topics, topics)
+
     def test_category_counts_exclude_selected_companions(self):
         scope = dict(SCOPE, required_companion_topics=["ready"])
         target = "https://dev.epicgames.com/documentation/en-us/unreal-engine/ready"

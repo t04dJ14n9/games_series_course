@@ -434,7 +434,7 @@ def select_companions(
         ))
 
     for _, source, link, covered, inspection, provenance, mask in candidate_rows:
-        if inspection.status == "ingested" or mask & target_mask:
+        if inspection.status == "ingested" or not mask & ~target_mask:
             continue
         selected.append(DiscoveryRow(
             inspection.canonical_url, link.url, inspection.title, source.category,
