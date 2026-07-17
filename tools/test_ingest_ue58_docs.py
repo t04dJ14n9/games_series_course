@@ -121,6 +121,123 @@ def fixture(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
 
 
+def accepted_row():
+    return INGEST.DiscoveryRow(
+        DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+        "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture",
+        SCOPE["seed_url"], ("wiki/unreal-engine/ue58-dedicated-server-handbook.md",),
+    )
+
+
+def extracted_page():
+    return MODULE.extract_page(fixture("dedicated-server.html"), DEDICATED_SERVER_URL)
+
+
+def complete_curation():
+    return MODULE.CurationRecord(
+        DEDICATED_SERVER_URL,
+        (MODULE.CuratedSection("Build", ("Create the dedicated server build target.",)),),
+        (MODULE.CuratedCommand("Run the server", "shell", "MyGameServer -log -port=7777"),),
+        ("Use a server build target.",),
+        ("https://dev.epicgames.com/documentation/en-us/unreal-engine/lyra-sample-game-in-unreal-engine",),
+    )
+
+
+def incomplete_curation():
+    return MODULE.CurationRecord(DEDICATED_SERVER_URL, (), (), (), ())
+
+
+def secret_row():
+    return accepted_row()
+
+
+def secret_page():
+    return MODULE.extract_page(
+        "<title>Secret | Unreal Engine 5.8 Documentation</title><main><h1>Secret</h1>"
+        "<h2>Build</h2><p>client_secret=do-not-publish Authorization: Bearer abc "
+        "https://example.invalid/?utm_source=tracking</p><pre>client_secret=do-not-publish</pre></main>",
+        DEDICATED_SERVER_URL,
+    )
+
+
+def secret_curation():
+    return MODULE.CurationRecord(
+        DEDICATED_SERVER_URL,
+        (MODULE.CuratedSection("Build", ("Configure the build without credentials.",)),),
+        (), ("No credential is included in the record.",), (),
+    )
+
+
+class RawRecordTests(unittest.TestCase):
+    def test_raw_record_has_required_metadata_and_sections(self):
+        text = MODULE.render_raw_record(accepted_row(), extracted_page(), complete_curation(), "2026-07-17")
+        for line in (
+            "> Source:", "> Collected: 2026-07-17", "> Published:", "> Unreal Engine: 5.8",
+            "> Category:", "> Scope:", "> Consumed by:", "## Version Evidence", "## Source Outline",
+            "## Technical Record", "## Commands and Configuration", "## Constraints and Feature Status",
+            "## Related Official Sources",
+        ):
+            self.assertIn(line, text)
+
+    def test_secrets_and_tracking_parameters_are_not_rendered(self):
+        text = MODULE.render_raw_record(secret_row(), secret_page(), secret_curation(), "2026-07-17")
+        self.assertNotIn("client_secret", text.casefold())
+        self.assertNotIn("authorization:", text.casefold())
+        self.assertNotIn("utm_", text.casefold())
+
+    def test_incomplete_curation_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "technical_sections"):
+            MODULE.render_raw_record(accepted_row(), extracted_page(), incomplete_curation(), "2026-07-17")
+
+    def test_install_refuses_to_overwrite_any_existing_raw_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            generated = root / "generated"
+            target = generated / "raw/unreal-engine/ue58-dedicated-server/example.md"
+            target.parent.mkdir(parents=True)
+            target.write_text("generated", encoding="utf-8")
+            (generated / "source-manifest.json").write_text("{}\n", encoding="utf-8")
+            repository = root / "repository"
+            existing = repository / "raw/unreal-engine/ue58-dedicated-server/example.md"
+            existing.parent.mkdir(parents=True)
+            existing.write_text("existing", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                INGEST.install_raw_tree(generated, repository)
+            self.assertEqual(existing.read_text(encoding="utf-8"), "existing")
+
+    def test_fixture_tree_render_hashes_every_raw_record_in_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache_dir = root / "cache"
+            html_path, _ = INGEST._cache_paths(cache_dir, DEDICATED_SERVER_URL)
+            html_path.parent.mkdir(parents=True)
+            html_path.write_text(fixture("dedicated-server.html"), encoding="utf-8")
+            report_path = root / "discovery.json"
+            report = INGEST.DiscoveryReport(
+                SCOPE["seed_url"], "5.8", (accepted_row(),), {"Basics": 1}, {"ingested": 1}, ()
+            )
+            report_path.write_text(json.dumps(INGEST.report_as_json(report)), encoding="utf-8")
+            curation_dir = root / "curation"
+            curation_dir.mkdir()
+            curation_dir.joinpath("dedicated-server-setup.json").write_text(json.dumps({
+                "canonical_url": DEDICATED_SERVER_URL,
+                "technical_sections": [{"source_heading": "Build", "notes": ["Create the dedicated server build target."]}],
+                "commands": [{"label": "Run the server", "language": "shell", "text": "MyGameServer -log -port=7777"}],
+                "constraints": ["Use a server build target."],
+                "related_official_urls": ["https://dev.epicgames.com/documentation/en-us/unreal-engine/lyra-sample-game-in-unreal-engine"],
+            }), encoding="utf-8")
+            output = root / "generated"
+            files = INGEST.render_raw_tree(SCOPE, cache_dir, report_path, curation_dir, output, "2026-07-17")
+            manifest = json.loads((output / "source-manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["collected"], "2026-07-17")
+            self.assertEqual(len(manifest["records"]), 1)
+            record = manifest["records"][0]
+            raw = output / record["raw_path"]
+            self.assertIn(raw, files)
+            self.assertEqual(record["raw_sha256"], hashlib.sha256(raw.read_bytes()).hexdigest())
+            self.assertEqual(record["content_sha256"], extracted_page().content_sha256)
+
+
 class DiscoveryTests(unittest.TestCase):
     def test_fetch_rejects_an_official_final_url_after_an_unsafe_redirect_hop(self):
         final = response(200, fixture("dedicated-server.html"))

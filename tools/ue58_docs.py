@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from hashlib import sha256
 from html.parser import HTMLParser
 import json
+from pathlib import Path
 import re
-from typing import Iterable
+from typing import Iterable, Mapping, Sequence
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 
@@ -42,6 +43,223 @@ class ExtractedPage:
     official_links: tuple[OfficialLink, ...]
     feature_labels: tuple[str, ...]
     content_sha256: str
+
+
+@dataclass(frozen=True)
+class CuratedSection:
+    """Human-reviewed technical synthesis tied to one source heading."""
+
+    source_heading: str
+    notes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CuratedCommand:
+    """A command copied verbatim from an extracted source code block."""
+
+    label: str
+    language: str
+    text: str
+
+
+@dataclass(frozen=True)
+class CurationRecord:
+    canonical_url: str
+    technical_sections: tuple[CuratedSection, ...]
+    commands: tuple[CuratedCommand, ...]
+    constraints: tuple[str, ...]
+    related_official_urls: tuple[str, ...]
+
+
+_FORBIDDEN_RENDERED_TEXT = (
+    "authorization:", "client_secret", "access_token", "set-cookie", "tmp/ue58-docs",
+)
+_SECRET_ASSIGNMENT = re.compile(
+    r"\b(?:client_secret|access_token|refresh_token|api[_-]?key|authorization)\b\s*[:=]\s*[^\s`]+",
+    re.IGNORECASE,
+)
+_AUTHORIZATION = re.compile(r"\bauthorization\s*:\s*[^\n]+", re.IGNORECASE)
+_IDENTIFIER_ASSIGNMENT = re.compile(
+    r"\b(?:product|sandbox|deployment)[_-]?id\b\s*[:=]\s*[^\s`]+", re.IGNORECASE
+)
+_TRACKING_PARAMETERS = re.compile(r"([?&])(?:utm_[^=&\s]+|gclid|fbclid)=[^&#\s]*&?", re.IGNORECASE)
+_TRACKING_TOKEN = re.compile(r"\butm_[a-z0-9_]+\b", re.IGNORECASE)
+_LOCAL_PATH = re.compile(r"(?:(?:~|/Users/)[^\s`]+|tmp/ue58-docs[^\s`]*)")
+
+
+def _publication_safe(text: str) -> str:
+    """Remove data that cannot safely appear in a committed source record."""
+    safe = _SECRET_ASSIGNMENT.sub("<redacted>", text)
+    safe = _AUTHORIZATION.sub("<redacted>", safe)
+    safe = _IDENTIFIER_ASSIGNMENT.sub("<redacted>", safe)
+    safe = _LOCAL_PATH.sub("<redacted>", safe)
+    safe = _TRACKING_PARAMETERS.sub(r"\1", safe)
+    safe = _TRACKING_TOKEN.sub("<redacted>", safe)
+    safe = safe.replace("?&", "?").replace("?\"", "\"").replace("? ", " ")
+    return safe
+
+
+def _require_safe(value: str, field: str) -> None:
+    lowered = value.casefold()
+    if (
+        any(token in lowered for token in _FORBIDDEN_RENDERED_TEXT)
+        or "utm_" in lowered
+        or _LOCAL_PATH.search(value)
+    ):
+        raise ValueError(f"{field} contains publication-sensitive text")
+
+
+def _validate_curation(row: object, page: ExtractedPage, curation: CurationRecord) -> None:
+    canonical_url = getattr(row, "canonical_url")
+    if curation.canonical_url != canonical_url or page.canonical_url != canonical_url:
+        raise ValueError("canonical_url must match the discovered and extracted page")
+    if not curation.technical_sections:
+        raise ValueError("technical_sections must not be empty")
+    source_paragraphs = {_normalise(paragraph) for paragraph in page.paragraphs}
+    source_sequence = _normalise(" ".join(page.paragraphs))
+    for section in curation.technical_sections:
+        if not section.source_heading or section.source_heading not in page.headings:
+            raise ValueError("technical_sections source_heading must be an extracted heading")
+        if not section.notes:
+            raise ValueError("technical_sections notes must not be empty")
+        for note in section.notes:
+            normalised = _normalise(note)
+            _require_safe(normalised, "technical_sections")
+            if normalised in source_paragraphs or (source_sequence and normalised == source_sequence):
+                raise ValueError("technical_sections must not reproduce source paragraphs")
+    if page.feature_labels and not curation.constraints:
+        raise ValueError("constraints are required when feature labels are present")
+    for constraint in curation.constraints:
+        _require_safe(constraint, "constraints")
+    source_commands = set(page.code_blocks)
+    for command in curation.commands:
+        if not command.label or not command.language or command.text not in source_commands:
+            raise ValueError("commands must be labelled exact extracted code blocks")
+        _require_safe(command.label, "commands")
+        _require_safe(command.text, "commands")
+    official_urls = {link.url for link in page.official_links}
+    for url in curation.related_official_urls:
+        if url not in official_urls:
+            raise ValueError("related_official_urls must be extracted official links")
+
+
+def _consumer_link(route: str) -> str:
+    if not route.startswith("wiki/") or not route.endswith(".md"):
+        raise ValueError(f"invalid wiki consumer route: {route}")
+    title = Path(route).stem.replace("-", " ").title()
+    return f"[{title}](../../../{route})"
+
+
+def render_raw_record(row: object, page: ExtractedPage, curation: CurationRecord, collected: str) -> str:
+    """Render one reviewed, publication-safe markdown source record."""
+    _validate_curation(row, page, curation)
+    title = _publication_safe(page.title) or getattr(row, "title")
+    category = getattr(row, "category") or f"Companion: {getattr(row, 'companion_topic') or 'topic'}"
+    consumers = tuple(getattr(row, "wiki_consumers"))
+    consumed_by = ", ".join(_consumer_link(route) for route in consumers) if consumers else "None"
+    outline = "\n".join(f"{index}. {_publication_safe(heading)}" for index, heading in enumerate(page.headings, 1)) or "No source headings were extracted."
+    technical = "\n\n".join(
+        f"### {_publication_safe(section.source_heading)}\n" + "\n".join(
+            f"- {_publication_safe(note)}" for note in section.notes
+        ) for section in curation.technical_sections
+    )
+    if curation.commands:
+        commands = "\n\n".join(
+            f"### {_publication_safe(command.label)}\n```{command.language}\n{_publication_safe(command.text)}\n```"
+            for command in curation.commands
+        )
+    else:
+        commands = "No command or configuration block is present on this source page."
+    constraints = list(page.feature_labels) + list(curation.constraints)
+    constraint_text = "\n".join(f"- {_publication_safe(value)}" for value in constraints) if constraints else "No platform, feature-status, or compatibility constraint is present on this source page."
+    link_text = {link.url: link.text for link in page.official_links}
+    related = "\n".join(
+        f"- [{_publication_safe(link_text[url]) or url}]({_publication_safe(url)})"
+        for url in curation.related_official_urls
+    ) or "No related official source was retained."
+    rendered = f"""# {title}
+
+> Source: {page.canonical_url}
+> Collected: {collected}
+> Published: {_publication_safe(page.published) or 'Unknown'}
+> Unreal Engine: {page.ue_version or 'Unknown'}
+> Category: {_publication_safe(category)}
+> Scope: {getattr(row, 'scope_reason')}
+> Consumed by: {consumed_by}
+
+## Version Evidence
+
+{_publication_safe(page.version_evidence) or 'No UE version evidence was extracted.'}
+
+## Source Outline
+
+{outline}
+
+## Technical Record
+
+{technical}
+
+## Commands and Configuration
+
+{commands}
+
+## Constraints and Feature Status
+
+{constraint_text}
+
+## Related Official Sources
+
+{related}
+"""
+    if (
+        any(token in rendered.casefold() for token in _FORBIDDEN_RENDERED_TEXT)
+        or "utm_" in rendered.casefold()
+        or _LOCAL_PATH.search(rendered)
+    ):
+        raise ValueError("rendered record contains publication-sensitive text")
+    return rendered
+
+
+def build_manifest(
+    rows: Sequence[object], raw_records: Mapping[str, str], collected: str
+) -> dict[str, object]:
+    """Create the deterministic source manifest and reciprocal raw hashes."""
+    category_order = {category: index for index, category in enumerate(dict.fromkeys(
+        str(getattr(row, "category")) for row in rows if getattr(row, "category", "")
+    ))}
+    ordered_rows = sorted(rows, key=lambda row: (category_order.get(getattr(row, "category"), len(category_order)), getattr(row, "canonical_url")))
+    records: list[dict[str, object]] = []
+    for row in ordered_rows:
+        url = getattr(row, "canonical_url")
+        record: dict[str, object] = {
+            "canonical_url": url, "discovered_url": getattr(row, "discovered_url"),
+            "title": getattr(row, "title"), "category": getattr(row, "category"),
+            "scope_reason": getattr(row, "scope_reason"), "status": getattr(row, "status"),
+            "status_reason": getattr(row, "status_reason"), "ue_version": getattr(row, "ue_version"),
+            "version_evidence": getattr(row, "version_evidence"), "collected": collected,
+            "published": "Unknown", "content_sha256": "", "feature_labels": [],
+            "related_official_urls": [], "wiki_consumers": list(getattr(row, "wiki_consumers")),
+            "companion_topic": getattr(row, "companion_topic", None),
+            "link_depth": getattr(row, "link_depth"), "discovered_from": getattr(row, "discovered_from"),
+            "companion_topics": list(getattr(row, "companion_topics", ())),
+            "companion_provenance": list(getattr(row, "companion_provenance", ())),
+        }
+        raw = raw_records.get(url)
+        if raw is not None:
+            record["raw_path"] = f"raw/unreal-engine/ue58-dedicated-server/{slug_from_url(url)}.md"
+            record["raw_sha256"] = sha256(raw.encode("utf-8")).hexdigest()
+        records.append(record)
+    return {
+        "schema_version": 1, "collection": "UE 5.8 dedicated server documentation",
+        "ue_version": "5.8", "collected": collected,
+        "seed_url": getattr(rows[0], "discovered_from", "") if rows else "",
+        "required_categories": list(category_order),
+        "summary": {
+            "records": len(records), "rendered": len(raw_records),
+            "status_counts": {status: sum(1 for row in rows if getattr(row, "status") == status)
+                              for status in sorted({getattr(row, "status") for row in rows})},
+        }, "records": records,
+    }
 
 
 def canonicalize_epic_url(url: str) -> str:

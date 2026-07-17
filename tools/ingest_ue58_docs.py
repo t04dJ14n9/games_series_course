@@ -9,14 +9,26 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import time
-from typing import Callable, Literal, Mapping
+from typing import Callable, Literal, Mapping, Sequence
 from urllib.parse import quote
 
 import requests
 
-from ue58_docs import OfficialLink, canonicalize_epic_url, extract_page, extract_taxonomy
+from ue58_docs import (
+    CurationRecord,
+    CuratedCommand,
+    CuratedSection,
+    OfficialLink,
+    build_manifest,
+    canonicalize_epic_url,
+    extract_page,
+    extract_taxonomy,
+    render_raw_record,
+    slug_from_url,
+)
 
 
 FetchStatus = Literal["fetched", "cached", "unavailable"]
@@ -480,6 +492,134 @@ def _load_scope(path: Path) -> dict[str, object]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _load_curation(path: Path) -> CurationRecord:
+    """Load the deliberately small, reviewable curation JSON schema."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    expected = {
+        "canonical_url", "technical_sections", "commands", "constraints", "related_official_urls",
+    }
+    if set(payload) != expected:
+        raise ValueError(f"{path}: curation JSON must contain exactly {sorted(expected)}")
+    try:
+        return CurationRecord(
+            canonical_url=str(payload["canonical_url"]),
+            technical_sections=tuple(CuratedSection(
+                source_heading=str(section["source_heading"]),
+                notes=tuple(str(note) for note in section["notes"]),
+            ) for section in payload["technical_sections"]),
+            commands=tuple(CuratedCommand(
+                label=str(command["label"]), language=str(command["language"]), text=str(command["text"]),
+            ) for command in payload["commands"]),
+            constraints=tuple(str(value) for value in payload["constraints"]),
+            related_official_urls=tuple(str(value) for value in payload["related_official_urls"]),
+        )
+    except (KeyError, TypeError) as error:
+        raise ValueError(f"{path}: invalid curation record") from error
+
+
+def _row_from_json(payload: Mapping[str, object]) -> DiscoveryRow:
+    return DiscoveryRow(
+        canonical_url=str(payload["canonical_url"]), discovered_url=str(payload["discovered_url"]),
+        title=str(payload["title"]), category=str(payload["category"]),
+        scope_reason=str(payload["scope_reason"]), companion_topic=payload.get("companion_topic") or None,
+        link_depth=int(payload["link_depth"]), status=str(payload["status"]),
+        status_reason=str(payload["status_reason"]), ue_version=payload.get("ue_version") or None,
+        version_evidence=str(payload["version_evidence"]), discovered_from=str(payload["discovered_from"]),
+        wiki_consumers=tuple(str(value) for value in payload.get("wiki_consumers", ())),
+        companion_topics=tuple(str(value) for value in payload.get("companion_topics", ())),
+        companion_provenance=tuple(str(value) for value in payload.get("companion_provenance", ())),
+    )
+
+
+def _load_report_rows(report_path: Path) -> tuple[DiscoveryRow, ...]:
+    payload = json.loads(report_path.read_text(encoding="utf-8"))
+    pages = payload.get("pages")
+    if not isinstance(pages, list):
+        raise ValueError(f"{report_path}: discovery report has no pages list")
+    return tuple(_row_from_json(page) for page in pages if isinstance(page, dict))
+
+
+def _generated_files(generated_dir: Path) -> tuple[Path, ...]:
+    if not generated_dir.is_dir():
+        raise ValueError(f"generated raw tree does not exist: {generated_dir}")
+    raw_root = generated_dir / "raw" / "unreal-engine" / "ue58-dedicated-server"
+    manifest = generated_dir / "source-manifest.json"
+    if not raw_root.is_dir() or not manifest.is_file():
+        raise ValueError("generated raw tree must contain raw/unreal-engine/ue58-dedicated-server and source-manifest.json")
+    files = tuple(sorted(path for path in generated_dir.rglob("*") if path.is_file()))
+    allowed = {manifest, *raw_root.glob("*.md")}
+    if not files or any(path.is_symlink() or path not in allowed for path in files):
+        raise ValueError("generated raw tree contains an unexpected or unsafe file")
+    return files
+
+
+def install_raw_tree(generated_dir: Path, repository_root: Path) -> tuple[Path, ...]:
+    """Install a complete generated tree only when every destination is absent."""
+    files = _generated_files(generated_dir)
+    destinations = tuple(repository_root / source.relative_to(generated_dir) for source in files)
+    existing = tuple(destination for destination in destinations if destination.exists() or destination.is_symlink())
+    if existing:
+        raise FileExistsError(f"refusing to overwrite existing raw record: {existing[0]}")
+    for destination in destinations:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+    installed: list[Path] = []
+    try:
+        for source, destination in zip(files, destinations, strict=True):
+            descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            with os.fdopen(descriptor, "wb") as target:
+                target.write(source.read_bytes())
+            installed.append(destination)
+    except Exception:
+        for destination in installed:
+            destination.unlink(missing_ok=True)
+        raise
+    return destinations
+
+
+def render_raw_tree(
+    scope: Mapping[str, object], cache_dir: Path, report_path: Path, curation_dir: Path,
+    output_dir: Path, collected: str,
+) -> tuple[Path, ...]:
+    """Render only accepted cached pages into an installable, immutable tree."""
+    if output_dir.exists():
+        raise FileExistsError(f"refusing to overwrite generated output: {output_dir}")
+    rows = _load_report_rows(report_path)
+    raw_records: dict[str, str] = {}
+    pages = {}
+    for row in rows:
+        if row.status != "ingested":
+            continue
+        html_path, _ = _cache_paths(cache_dir, row.canonical_url)
+        if not html_path.is_file():
+            raise FileNotFoundError(f"missing cached page for {row.canonical_url}: {html_path}")
+        page = extract_page(html_path.read_text(encoding="utf-8"), row.canonical_url)
+        curation = _load_curation(curation_dir / f"{slug_from_url(row.canonical_url)}.json")
+        raw_records[row.canonical_url] = render_raw_record(row, page, curation, collected)
+        pages[row.canonical_url] = (page, curation)
+    manifest = build_manifest(rows, raw_records, collected)
+    manifest["seed_url"] = str(scope["seed_url"])
+    manifest["required_categories"] = list(scope["required_categories"])
+    for record in manifest["records"]:
+        assert isinstance(record, dict)
+        page_curation = pages.get(record["canonical_url"])
+        if page_curation is not None:
+            page, curation = page_curation
+            record["published"] = page.published or "Unknown"
+            record["content_sha256"] = page.content_sha256
+            record["feature_labels"] = list(page.feature_labels)
+            record["related_official_urls"] = list(curation.related_official_urls)
+    raw_root = output_dir / "raw" / "unreal-engine" / "ue58-dedicated-server"
+    raw_root.mkdir(parents=True)
+    files: list[Path] = []
+    for url, raw in raw_records.items():
+        path = raw_root / f"{slug_from_url(url)}.md"
+        path.write_text(raw, encoding="utf-8")
+        files.append(path)
+    manifest_path = output_dir / "source-manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return tuple(files + [manifest_path])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -488,7 +628,23 @@ def main(argv: list[str] | None = None) -> int:
     discover.add_argument("--cache-dir", type=Path, required=True)
     discover.add_argument("--report", type=Path, required=True)
     discover.add_argument("--refresh", action="store_true")
+    render = subparsers.add_parser("render", help="render reviewed cached pages into a raw source tree")
+    render.add_argument("--scope", type=Path, required=True)
+    render.add_argument("--cache-dir", type=Path, required=True)
+    render.add_argument("--report", type=Path, required=True)
+    render.add_argument("--curation-dir", type=Path, required=True)
+    render.add_argument("--output", type=Path, required=True)
+    render.add_argument("--collected", default="2026-07-17")
+    install = subparsers.add_parser("install", help="install a generated raw tree without overwriting files")
+    install.add_argument("--generated", type=Path, required=True)
+    install.add_argument("--repository-root", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.command == "render":
+        render_raw_tree(_load_scope(args.scope), args.cache_dir, args.report, args.curation_dir, args.output, args.collected)
+        return 0
+    if args.command == "install":
+        install_raw_tree(args.generated, args.repository_root)
+        return 0
     scope = _load_scope(args.scope)
     report = discover_scope(scope, args.cache_dir, refresh=args.refresh)
     args.report.parent.mkdir(parents=True, exist_ok=True)
