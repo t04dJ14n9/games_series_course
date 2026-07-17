@@ -48,7 +48,9 @@ bReplicateUsingRegisteredSubObjectList = true;
 
 ### Vetted struct serializer configuration
 ```ini
-[/Script/IrisCore.ReplicationStateDescriptorConfig] ; Declarate structs that are vetted to work using reflection based struct serialization even though there exists a custom NetSerialize function for the struct +SupportsStructNetSerializerList=(StructName=STRUCT_NAME)
+[/Script/IrisCore.ReplicationStateDescriptorConfig]
+	; Declarate structs that are vetted to work using reflection based struct serialization even though there exists a custom NetSerialize function for the struct
+	+SupportsStructNetSerializerList=(StructName=STRUCT_NAME)
 ```
 
 ## Constraints and Feature Status

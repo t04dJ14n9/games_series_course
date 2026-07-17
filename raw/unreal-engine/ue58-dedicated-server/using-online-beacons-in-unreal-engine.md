@@ -62,7 +62,22 @@ title: Using Online Beacons in Unreal Engine | Unreal Engine 5.8 Documentation |
 
 ### Beacon network configuration
 ```ini
-[/Script/Engine.Engine] +NetDriverDefinitions=(DefName="BeaconNetDriver",DriverClassName="/Script/OnlineSubsystemUtils.IpNetDriver",DriverClassNameFallback="/Script/OnlineSubsystemUtils.IpNetDriver") [/Script/OnlineSubsystemUtils.OnlineBeacon] BeaconConnectionInitialTimeout=30.0 BeaconConnectionTimeout=45.0 ;[/Script/OnlineSubsystemUtils.OnlineBeaconClient] ;BeaconConnectionInitialTimeout= ;BeaconConnectionTimeout= [/Script/OnlineSubsystemUtils.OnlineBeaconHost] ListenPort=8888 bReuseAddressAndPort=false bAuthRequired=false MaxAuthTokenSize=1024
+[/Script/Engine.Engine]
+	+NetDriverDefinitions=(DefName="BeaconNetDriver",DriverClassName="/Script/OnlineSubsystemUtils.IpNetDriver",DriverClassNameFallback="/Script/OnlineSubsystemUtils.IpNetDriver")
+
+	[/Script/OnlineSubsystemUtils.OnlineBeacon]
+	BeaconConnectionInitialTimeout=30.0
+	BeaconConnectionTimeout=45.0
+
+	;[/Script/OnlineSubsystemUtils.OnlineBeaconClient]
+	;BeaconConnectionInitialTimeout=
+	;BeaconConnectionTimeout=
+
+	[/Script/OnlineSubsystemUtils.OnlineBeaconHost]
+	ListenPort=8888
+	bReuseAddressAndPort=false
+	bAuthRequired=false
+	MaxAuthTokenSize=1024
 ```
 
 ## Constraints and Feature Status

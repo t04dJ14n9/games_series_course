@@ -255,11 +255,22 @@ def _consumer_link(route: str) -> str:
     return f"[{title}](../../../{route})"
 
 
+def _record_category_label(row: object) -> str:
+    scope_reason = getattr(row, "scope_reason")
+    topics = tuple(getattr(row, "companion_topics", ()))
+    topic = getattr(row, "companion_topic", None) or (", ".join(topics) if topics else "topic")
+    if scope_reason == "required_prerequisite":
+        return f"Prerequisite: {topic}"
+    if scope_reason == "explicit_companion":
+        return f"Companion: {topic}"
+    return getattr(row, "category")
+
+
 def render_raw_record(row: object, page: ExtractedPage, curation: CurationRecord, collected: str) -> str:
     """Render one reviewed, publication-safe markdown source record."""
     _validate_curation(row, page, curation)
     title = _publication_safe(page.title) or getattr(row, "title")
-    category = getattr(row, "category") or f"Companion: {getattr(row, 'companion_topic') or 'topic'}"
+    category = _record_category_label(row)
     consumers = tuple(getattr(row, "wiki_consumers"))
     consumed_by = ", ".join(_consumer_link(route) for route in consumers) if consumers else "None"
     outline = "\n".join(f"{index}. {_publication_safe(heading)}" for index, heading in enumerate(page.headings, 1)) or "No source headings were extracted."
@@ -401,6 +412,14 @@ def _normalise(text: str) -> str:
     return " ".join(text.split())
 
 
+def _is_official_raw_code_textarea(tag: str, attrs: Mapping[str, str]) -> bool:
+    if tag != "textarea":
+        return False
+    identifier = attrs.get("id", "").casefold()
+    aria_label = _normalise(attrs.get("aria-label", "")).casefold()
+    return identifier.startswith("raw-code-") or aria_label == "copy full snippet"
+
+
 class _DocumentParser(HTMLParser):
     """Collect the small, stable subset of document structure used by ingestion."""
 
@@ -469,9 +488,11 @@ class _DocumentParser(HTMLParser):
         elif tag == "p":
             self._collectors.append(("paragraph", []))
         elif tag == "pre":
-            self._collectors.append(("code", []))
+            self._collectors.append(("pre", []))
         elif tag == "code" and "pre" not in self._stack[:-1]:
             self._collectors.append(("code", []))
+        elif _is_official_raw_code_textarea(tag, attrs_map):
+            self._collectors.append(("raw-code", []))
         if tag == "a":
             self._anchors.append((attrs_map.get("href"), []))
 
@@ -484,20 +505,32 @@ class _DocumentParser(HTMLParser):
                 text = _normalise("".join(parts))
                 if href:
                     self.links.append((text, href))
-            collector_kind = {**{heading: "heading" for heading in _HEADING_TAGS}, "p": "paragraph", "pre": "code", "code": "code"}.get(tag)
+            collector_kind = {
+                **{heading: "heading" for heading in _HEADING_TAGS},
+                "p": "paragraph",
+                "pre": "pre",
+                "code": "code",
+                "textarea": "raw-code",
+            }.get(tag)
             if tag == "code" and "pre" in self._stack[:-1]:
                 collector_kind = None
             if collector_kind and self._collectors and self._collectors[-1][0] == collector_kind:
                 kind, parts = self._collectors.pop()
-                text = _normalise("".join(parts))
-                if text:
+                joined = "".join(parts)
+                text = joined if kind in {"pre", "raw-code"} else _normalise(joined)
+                if text.strip():
                     if kind == "heading":
                         self.headings.append(text)
+                        self.content.append(("heading", text))
                     elif kind == "paragraph":
                         self.paragraphs.append(text)
+                        self.content.append(("paragraph", text))
+                    elif kind == "raw-code" and self.code_blocks and self.content[-1][0] == "code":
+                        self.code_blocks[-1] = text
+                        self.content[-1] = ("code", text)
                     else:
                         self.code_blocks.append(text)
-                    self.content.append((kind, text))
+                        self.content.append(("code", text))
 
         if tag == "title":
             self.title = _normalise("".join(self._title_parts))

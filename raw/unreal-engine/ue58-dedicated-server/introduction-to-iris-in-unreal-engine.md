@@ -67,7 +67,13 @@ title: Introduction to Iris in Unreal Engine | Unreal Engine 5.8 Documentation |
 
 ### Iris system settings
 ```ini
-[SystemSettings] ; Required for Iris: net.SubObjects.DefaultUseSubObjectReplicationList=1 ; Required if net.Iris.PushModelMode is set to 1: ; net.IsPushModelEnabled=1 ; Required if using an engine version past 5.1 where Iris compilation is enabled by default: net.Iris.UseIrisReplication=1
+[SystemSettings]
+         ; Required for Iris:
+         net.SubObjects.DefaultUseSubObjectReplicationList=1
+         ; Required if net.Iris.PushModelMode is set to 1:
+         ; net.IsPushModelEnabled=1
+         ; Required if using an engine version past 5.1 where Iris compilation is enabled by default:
+         net.Iris.UseIrisReplication=1
 ```
 
 ### Enable Iris at runtime

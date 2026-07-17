@@ -49,7 +49,8 @@ title: Common User Plugin in Unreal Engine for Lyra Sample Game | Unreal Engine 
 
 ### Enable Online Services v2
 ```ini
-[/Script/Engine.OnlineEngineInterface] bUseOnlineServicesV2=true
+[/Script/Engine.OnlineEngineInterface]
+bUseOnlineServicesV2=true
 ```
 
 ### Select the Lyra EOS custom configuration

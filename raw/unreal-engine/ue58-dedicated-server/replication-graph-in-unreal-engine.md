@@ -39,7 +39,8 @@ title: Replication Graph in Unreal Engine | Unreal Engine 5.8 Documentation | Ep
 
 ### Replication driver configuration
 ```ini
-[/Script/OnlineSubsystemUtils.IpNetDriver] ReplicationDriverClassName="/Script/ProjectName.ClassName"
+[/Script/OnlineSubsystemUtils.IpNetDriver]
+ReplicationDriverClassName="/Script/ProjectName.ClassName"
 ```
 
 ## Constraints and Feature Status

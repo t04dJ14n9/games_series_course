@@ -4,7 +4,7 @@
 > Collected: 2026-07-17
 > Published: Unknown
 > Unreal Engine: 5.8
-> Category: Tutorials and Examples
+> Category: Prerequisite: command-line arguments
 > Scope: required_prerequisite
 > Consumed by: [Ue58 Dedicated Server Handbook](../../../wiki/unreal-engine/ue58-dedicated-server-handbook.md), [Ue58 Build Cook Package Run](../../../wiki/unreal-engine/ue58-build-cook-package-run.md)
 
@@ -70,7 +70,8 @@ title: Command-Line Arguments in Unreal Engine | Unreal Engine 5.8 Documentation
 
 ### Local dedicated server and client example
 ```text
-UnrealEditor.exe MyGame.uproject /Game/Maps/BonusMaps/BonusMap.umap -server -port=7777 -log UnrealEditor.exe MyGame.uproject 127.0.0.1:7777 -game -log
+UnrealEditor.exe MyGame.uproject /Game/Maps/BonusMaps/BonusMap.umap -server -port=7777 -log
+UnrealEditor.exe MyGame.uproject 127.0.0.1:7777 -game -log
 ```
 
 ## Constraints and Feature Status

@@ -1,6 +1,7 @@
 import importlib.util
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 import subprocess
 import sys
@@ -201,6 +202,68 @@ class RawRecordTests(unittest.TestCase):
         text = MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
         self.assertIn(command, text)
         self.assertNotIn("<redacted>", text)
+
+    def test_multiline_process_commands_remain_separate_executable_lines(self):
+        command = (
+            "UnrealEditor.exe MyGame.uproject /Game/Maps/Arena -server -port=7777 -log\n"
+            "UnrealEditor.exe MyGame.uproject 127.0.0.1:7777 -game -log"
+        )
+        page = MODULE.extract_page(
+            "<title>Launch | Unreal Engine 5.8 Documentation</title><main>"
+            "<h1>Launch</h1><h2>Build</h2><pre><code>"
+            f"{command}</code></pre></main>",
+            DEDICATED_SERVER_URL,
+        )
+        curation = MODULE.CurationRecord(
+            DEDICATED_SERVER_URL,
+            (MODULE.CuratedSection("Build", ("Launch the server before each local client.",)),),
+            (MODULE.CuratedCommand("Launch separate processes", "shell", command),),
+            (),
+            (),
+        )
+
+        text = MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
+
+        self.assertIn(f"```shell\n{command}\n```", text)
+        self.assertEqual(
+            [line.split(maxsplit=1)[0] for line in command.splitlines()],
+            ["UnrealEditor.exe", "UnrealEditor.exe"],
+        )
+
+    def test_prerequisite_uses_topic_label_instead_of_inherited_taxonomy_category(self):
+        row = replace(
+            accepted_row(),
+            category="Tutorials and Examples",
+            scope_reason="required_prerequisite",
+            companion_topic="command-line arguments",
+            companion_topics=("command-line arguments",),
+        )
+
+        text = MODULE.render_raw_record(row, extracted_page(), complete_curation(), "2026-07-17")
+
+        self.assertIn("> Category: Prerequisite: command-line arguments", text)
+        self.assertNotIn("> Category: Tutorials and Examples", text)
+
+    def test_installed_dedicated_workflow_is_qualified_as_windows_visual_studio_specific(self):
+        record = (
+            ROOT
+            / "raw/unreal-engine/ue58-dedicated-server/setting-up-dedicated-servers-in-unreal-engine.md"
+        ).read_text(encoding="utf-8")
+        qualifier = next(
+            line for line in record.splitlines()
+            if "Windows/Visual Studio-specific" in line
+        )
+
+        for source_detail in (
+            "File Explorer",
+            "Visual Studio",
+            "Platforms > Windows",
+            "Win64",
+            "WindowsServer",
+            "WindowsClient",
+            ".exe",
+        ):
+            self.assertIn(source_detail, qualifier)
 
     def test_rejects_local_home_paths_in_notes_headings_and_commands(self):
         for location, value in (
@@ -987,6 +1050,26 @@ class ExtractionTests(unittest.TestCase):
             "https://dev.epicgames.com/documentation/en-us/unreal-engine/example",
         )
         self.assertEqual(page.code_blocks, ("before command after",))
+
+    def test_prefers_official_raw_code_and_preserves_ini_sections_and_comments(self):
+        expected = "[Core.Log]\n; Keep this comment\nLogNet=Verbose"
+        page = MODULE.extract_page(
+            "<main><pre id='code-block-0'><code>visual fallback</code></pre>"
+            "<textarea id='raw-code-0' class='visually-hidden'>"
+            f"{expected}</textarea></main>",
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/example",
+        )
+
+        self.assertEqual(page.code_blocks, (expected,))
+
+    def test_preserves_line_breaks_in_multiline_pre_commands(self):
+        expected = "Server.exe -log\nClient.exe 127.0.0.1:7777 -game"
+        page = MODULE.extract_page(
+            f"<main><pre>{expected}</pre></main>",
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/example",
+        )
+
+        self.assertEqual(page.code_blocks, (expected,))
 
     def test_does_not_treat_script_text_as_a_feature_label(self):
         page = MODULE.extract_page(

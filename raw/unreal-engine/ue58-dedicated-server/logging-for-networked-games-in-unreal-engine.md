@@ -49,7 +49,10 @@ Log LogNetTraffic Verbose
 
 ### Persist network log categories
 ```ini
-[Core.Log] LogNetPackageMap=Log LogNetTraffic=Verbose LogRep=VeryVerbose
+[Core.Log]
+LogNetPackageMap=Log
+LogNetTraffic=Verbose
+LogRep=VeryVerbose
 ```
 
 ## Constraints and Feature Status

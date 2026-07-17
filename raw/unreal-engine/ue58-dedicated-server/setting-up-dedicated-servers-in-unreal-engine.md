@@ -73,7 +73,7 @@ title: Setting Up Dedicated Servers in Unreal Engine | Unreal Engine 5.8 Documen
 
 ## Constraints and Feature Status
 
-No platform, feature-status, or compatibility constraint is present on this source page.
+- Epic's File Explorer, Visual Studio, Platforms > Windows, Win64, WindowsServer, WindowsClient, and .exe workflow is Windows/Visual Studio-specific; use platform-appropriate build, cook, and launch tooling elsewhere.
 
 ## Related Official Sources
 

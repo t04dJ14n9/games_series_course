@@ -53,7 +53,8 @@ title: Overview of Online Services in Unreal Engine | Unreal Engine 5.8 Document
 
 ### Select the default online service
 ```ini
-[OnlineServices] DefaultServices=<DEFAULT_PLATFORM_IDENTIFIER>
+[OnlineServices]
+DefaultServices=<DEFAULT_PLATFORM_IDENTIFIER>
 ```
 
 ## Constraints and Feature Status

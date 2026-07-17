@@ -51,7 +51,10 @@ NetEmulation.<SETTING_NAME> <VALUE>
 
 ### Persist packet simulation settings
 ```ini
-[PacketSimulationSettings] <SETTING_NAME>=<VALUE> <SETTING_NAME>=<VALUE> ...
+[PacketSimulationSettings]
+<SETTING_NAME>=<VALUE>
+<SETTING_NAME>=<VALUE>
+...
 ```
 
 ## Constraints and Feature Status
