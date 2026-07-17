@@ -151,6 +151,9 @@ def fetch_page(
             if status_code < 200 or status_code >= 300:
                 return FetchResult(canonical_url, canonical_url, "unavailable", status_code, "", None, None, f"HTTP {status_code}")
             try:
+                redirect_urls = tuple(hop.url for hop in (getattr(response, "history", ()) or ())) + (response.url,)
+                for redirect_url in redirect_urls:
+                    canonicalize_epic_url(redirect_url)
                 final_url = canonicalize_epic_url(response.url)
             except ValueError:
                 return FetchResult(canonical_url, response.url, "unavailable", status_code, "", None, None, "redirected outside official Epic documentation")
@@ -173,7 +176,12 @@ def fetch_page(
 
 
 def _taxonomy_counts(pages: tuple[DiscoveryRow, ...], categories: tuple[str, ...]) -> dict[str, int]:
-    return {category: sum(row.category == category for row in pages) for category in categories}
+    return {
+        category: sum(
+            row.category == category and row.scope_reason == "taxonomy" for row in pages
+        )
+        for category in categories
+    }
 
 
 def _report(
@@ -245,10 +253,12 @@ def discover_scope_from_fetcher(
 def discover_scope(scope: dict[str, object], cache_dir: Path, *, refresh: bool = False) -> DiscoveryReport:
     """Discover taxonomy pages through the production HTTP/cache boundary."""
     with requests.Session() as session:
-        return discover_scope_from_fetcher(
+        fetcher = lambda url: fetch_page(session, url, cache_dir, refresh=refresh)
+        taxonomy_report = discover_scope_from_fetcher(
             scope,
-            lambda url: fetch_page(session, url, cache_dir, refresh=refresh),
+            fetcher,
         )
+        return select_companions(taxonomy_report, scope, fetcher)
 
 
 def _normalise_topic(value: str) -> str:
@@ -269,7 +279,11 @@ def _is_dedicated_or_lyra(row: DiscoveryRow) -> bool:
     return "dedicated-server" in text or "lyra" in text or "epic-online-services" in text
 
 
-def select_companions(report: DiscoveryReport, scope: dict[str, object]) -> DiscoveryReport:
+def select_companions(
+    report: DiscoveryReport,
+    scope: dict[str, object],
+    fetcher: Callable[[str], FetchResult] | None = None,
+) -> DiscoveryReport:
     """Choose a deterministic, one-hop set of required companion references."""
     categories = tuple(str(category) for category in scope["required_categories"])
     topics = tuple(str(topic) for topic in scope["required_companion_topics"])
@@ -303,8 +317,11 @@ def select_companions(report: DiscoveryReport, scope: dict[str, object]) -> Disc
                 0 if old_target and old_target.ue_version == report.ue_version else 1,
                 len(old_link.url), old_link.url,
             )
-            if rank < old_rank:
-                candidates[link.url] = (source, link, covered)
+            best_source, best_link = (source, link) if rank < old_rank else (old_source, old_link)
+            covered_topics = tuple(
+                topic for topic in topics if topic in old_covered or topic in covered
+            )
+            candidates[link.url] = (best_source, best_link, covered_topics)
 
     topic_masks = {topic: 1 << index for index, topic in enumerate(topics)}
     candidate_rows = []
@@ -341,20 +358,55 @@ def select_companions(report: DiscoveryReport, scope: dict[str, object]) -> Disc
                 states[new_mask] = proposal
 
     selected_indexes = states.get(target_mask, ())
-    selected_mask = 0
+    candidate_mask = target_mask
+    validated_mask = 0
     selected: list[DiscoveryRow] = []
     for index in selected_indexes:
         _, source, link, covered, target, title, mask = candidate_rows[index]
-        selected_mask |= mask
+        if fetcher is None:
+            status: DiscoveryStatus = "unavailable"
+            status_reason = "selected companion target was not fetched"
+            selected_title = title
+            selected_version = None
+            version_evidence = ""
+            selected_url = link.url
+        else:
+            fetched = fetcher(link.url)
+            if fetched.status == "unavailable":
+                status = "unavailable"
+                status_reason = (
+                    f"{fetched.error or 'page unavailable'}; required topics: {', '.join(covered)}"
+                )
+                selected_title = ""
+                selected_version = None
+                version_evidence = ""
+                selected_url = link.url
+            else:
+                page = extract_page(fetched.html_text, fetched.final_url)
+                selected_url = page.canonical_url
+                selected_title = page.title
+                selected_version = page.ue_version
+                version_evidence = page.version_evidence
+                if page.ue_version == report.ue_version:
+                    status = "ingested"
+                    status_reason = "UE 5.8 version evidence verified"
+                    validated_mask |= mask
+                else:
+                    status = "version_mismatch"
+                    status_reason = (
+                        f"UE {report.ue_version} version evidence was not found; "
+                        f"required topics: {', '.join(covered)}"
+                    )
         selected.append(DiscoveryRow(
-            link.url, link.url, title, source.category, "required_prerequisite", covered[0], 1,
-            "ingested", "selected from one-hop official link", target.ue_version if target else None,
-            target.version_evidence if target else "not fetched; selected from accepted page link",
+            selected_url, link.url, selected_title, source.category, "required_prerequisite", covered[0], 1,
+            status, status_reason, selected_version, version_evidence,
             source.canonical_url, source.wiki_consumers,
         ))
 
-    missing = tuple(topic for topic in topics if not selected_mask & topic_masks[topic])
-    for topic in missing:
+    missing = tuple(topic for topic in topics if not validated_mask & topic_masks[topic])
+    for topic in topics:
+        if candidate_mask & topic_masks[topic]:
+            continue
         synthetic_url = (
             "https://dev.epicgames.com/documentation/en-us/unreal-engine/"
             f"missing-companion-{quote(topic.casefold().replace(' ', '-'), safe='-')}"
@@ -396,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     discover.add_argument("--refresh", action="store_true")
     args = parser.parse_args(argv)
     scope = _load_scope(args.scope)
-    report = select_companions(discover_scope(scope, args.cache_dir, refresh=args.refresh), scope)
+    report = discover_scope(scope, args.cache_dir, refresh=args.refresh)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report_as_json(report), indent=2, sort_keys=True) + "\n", encoding="utf-8")
     categories = tuple(str(category) for category in scope["required_categories"])

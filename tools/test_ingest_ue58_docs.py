@@ -47,6 +47,7 @@ class FakeResponse:
         self.text = text
         self.content = text.encode("utf-8")
         self.url = url
+        self.history: list[FakeResponse] = []
         self.headers = {"Content-Type": "text/html; charset=utf-8", "ETag": "fixture"}
 
     def raise_for_status(self) -> None:
@@ -121,6 +122,14 @@ def fixture(name: str) -> str:
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_fetch_rejects_an_official_final_url_after_an_unsafe_redirect_hop(self):
+        final = response(200, fixture("dedicated-server.html"))
+        final.history = [response(302, "", "https://example.com/redirect")]
+        with tempfile.TemporaryDirectory() as directory:
+            result = INGEST.fetch_page(FakeSession([final]), DEDICATED_SERVER_URL, Path(directory), retries=1)
+        self.assertEqual(result.status, "unavailable")
+        self.assertIn("redirected outside official Epic documentation", result.error)
+
     def test_retry_then_cache_uses_canonical_sha_filename(self):
         session = FakeSession([Timeout(), response(200, fixture("dedicated-server.html"))])
         with tempfile.TemporaryDirectory() as directory:
@@ -169,6 +178,83 @@ class DiscoveryTests(unittest.TestCase):
         )
         companions = [row for row in report.pages if row.scope_reason == "required_prerequisite"]
         self.assertEqual({row.canonical_url for row in companions}, {links[1].url, links[2].url})
+
+    def test_selected_companions_are_fetched_and_version_validated(self):
+        topics = ("ready", "wrong", "offline")
+        scope = dict(SCOPE, required_companion_topics=list(topics))
+        links = tuple(
+            MODULE.OfficialLink(topic, f"https://dev.epicgames.com/documentation/en-us/unreal-engine/{topic}")
+            for topic in topics
+        )
+        source = INGEST.DiscoveryRow(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture", SCOPE["seed_url"], (), links,
+        )
+        calls: list[str] = []
+
+        def fetch(url: str):
+            calls.append(url)
+            if url.endswith("offline"):
+                return INGEST.FetchResult(url, url, "unavailable", 404, "", None, None, "HTTP 404")
+            html = fixture("version-mismatch.html") if url.endswith("wrong") else fixture("dedicated-server.html")
+            return INGEST.FetchResult(url, url, "fetched", 200, html, None, "fixture", "")
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, ()),
+            scope,
+            fetch,
+        )
+        statuses = {row.canonical_url: row.status for row in report.pages if row.canonical_url in calls}
+        self.assertEqual(calls, [link.url for link in links])
+        self.assertEqual(statuses[links[0].url], "ingested")
+        self.assertEqual(statuses[links[1].url], "version_mismatch")
+        self.assertEqual(statuses[links[2].url], "unavailable")
+
+    def test_duplicate_companion_target_unions_topic_coverage(self):
+        topics = ("alpha", "beta")
+        scope = dict(SCOPE, required_companion_topics=list(topics))
+        target = "https://dev.epicgames.com/documentation/en-us/unreal-engine/shared"
+        first = INGEST.DiscoveryRow(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture", SCOPE["seed_url"], (),
+            (MODULE.OfficialLink("alpha", target),),
+        )
+        second = INGEST.DiscoveryRow(
+            IRIS_URL, IRIS_URL, "Iris", "Iris Replication System",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture", SCOPE["seed_url"], (),
+            (MODULE.OfficialLink("beta", target),),
+        )
+
+        def fetch(url: str):
+            return INGEST.FetchResult(url, url, "fetched", 200, fixture("dedicated-server.html"), None, "fixture", "")
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (first, second), {"Basics": 1}, {"ingested": 2}, ()),
+            scope,
+            fetch,
+        )
+        companions = [row for row in report.pages if row.canonical_url == target]
+        self.assertEqual(len(companions), 1)
+        self.assertEqual(report.missing_companion_topics, ())
+
+    def test_category_counts_exclude_selected_companions(self):
+        scope = dict(SCOPE, required_companion_topics=["ready"])
+        target = "https://dev.epicgames.com/documentation/en-us/unreal-engine/ready"
+        source = INGEST.DiscoveryRow(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture", SCOPE["seed_url"], (),
+            (MODULE.OfficialLink("ready", target),),
+        )
+
+        def fetch(url: str):
+            return INGEST.FetchResult(url, url, "fetched", 200, fixture("dedicated-server.html"), None, "fixture", "")
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, ()),
+            scope,
+            fetch,
+        )
+        self.assertEqual(report.category_counts["Basics"], 1)
 
 
 class CanonicalizationTests(unittest.TestCase):
