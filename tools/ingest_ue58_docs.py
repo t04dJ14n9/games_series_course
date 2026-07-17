@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""Discover the bounded UE 5.8 networking documentation source set."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from hashlib import sha256
+import json
+from pathlib import Path
+import time
+from typing import Callable, Literal, Mapping
+from urllib.parse import quote
+
+import requests
+
+from ue58_docs import OfficialLink, canonicalize_epic_url, extract_page, extract_taxonomy
+
+
+FetchStatus = Literal["fetched", "cached", "unavailable"]
+DiscoveryStatus = Literal["ingested", "excluded", "unavailable", "version_mismatch"]
+ScopeReason = Literal["taxonomy", "required_prerequisite", "explicit_companion"]
+_USER_AGENT = "ue58-dedicated-server-wiki-discovery/1.0 (+https://github.com/)"
+_BACKOFF_SECONDS = (1, 2, 4)
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    requested_url: str
+    final_url: str
+    status: FetchStatus
+    status_code: int | None
+    html_text: str
+    cache_path: Path | None
+    content_sha256: str | None
+    error: str
+
+
+@dataclass(frozen=True)
+class DiscoveryRow:
+    canonical_url: str
+    discovered_url: str
+    title: str
+    category: str
+    scope_reason: ScopeReason
+    companion_topic: str | None
+    link_depth: int
+    status: DiscoveryStatus
+    status_reason: str
+    ue_version: str | None
+    version_evidence: str
+    discovered_from: str
+    wiki_consumers: tuple[str, ...]
+    # Retained in memory only. It makes companion selection a strict one-hop
+    # operation without putting raw page content in the generated report.
+    outgoing_links: tuple[OfficialLink, ...] = ()
+
+
+@dataclass(frozen=True)
+class DiscoveryReport:
+    seed_url: str
+    ue_version: str
+    pages: tuple[DiscoveryRow, ...]
+    category_counts: Mapping[str, int]
+    status_counts: Mapping[str, int]
+    missing_companion_topics: tuple[str, ...]
+
+
+def _cache_paths(cache_dir: Path, canonical_url: str) -> tuple[Path, Path]:
+    digest = sha256(canonical_url.encode("utf-8")).hexdigest()
+    pages_dir = cache_dir / "pages"
+    return pages_dir / f"{digest}.html", pages_dir / f"{digest}.json"
+
+
+def _cached_result(requested_url: str, cache_dir: Path) -> FetchResult | None:
+    page_path, metadata_path = _cache_paths(cache_dir, requested_url)
+    if not page_path.is_file() or not metadata_path.is_file():
+        return None
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        html_bytes = page_path.read_bytes()
+        content_sha256 = sha256(html_bytes).hexdigest()
+        if metadata.get("status_code") != 200 or metadata.get("content_sha256") != content_sha256:
+            return None
+        final_url = canonicalize_epic_url(str(metadata["final_url"]))
+        return FetchResult(
+            requested_url, final_url, "cached", 200, html_bytes.decode("utf-8"), page_path,
+            content_sha256, ""
+        )
+    except (KeyError, OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def _cache_response(
+    cache_dir: Path, canonical_url: str, response: requests.Response, html_bytes: bytes
+) -> Path:
+    page_path, metadata_path = _cache_paths(cache_dir, canonical_url)
+    page_path.parent.mkdir(parents=True, exist_ok=True)
+    content_sha256 = sha256(html_bytes).hexdigest()
+    metadata = {
+        "requested_url": canonical_url,
+        "final_url": canonicalize_epic_url(response.url),
+        "retrieved_at": datetime.now(UTC).isoformat(),
+        "etag": response.headers.get("ETag", ""),
+        "last_modified": response.headers.get("Last-Modified", ""),
+        "status_code": response.status_code,
+        "content_sha256": content_sha256,
+    }
+    page_path.write_bytes(html_bytes)
+    metadata_path.write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return page_path
+
+
+def fetch_page(
+    session: requests.Session,
+    url: str,
+    cache_dir: Path,
+    *,
+    retries: int = 4,
+    refresh: bool = False,
+) -> FetchResult:
+    """Fetch one official documentation page, with a content-addressable URL cache."""
+    try:
+        canonical_url = canonicalize_epic_url(url)
+    except ValueError as error:
+        return FetchResult(url, url, "unavailable", None, "", None, None, str(error))
+    if not refresh:
+        cached = _cached_result(canonical_url, cache_dir)
+        if cached is not None:
+            return cached
+
+    attempts = max(1, min(retries, len(_BACKOFF_SECONDS) + 1))
+    last_error = ""
+    for attempt in range(attempts):
+        try:
+            response = session.get(
+                canonical_url,
+                headers={"User-Agent": _USER_AGENT, "Accept": "text/html"},
+                timeout=(10, 45),
+                allow_redirects=True,
+            )
+            status_code = response.status_code
+            if status_code == 429 or 500 <= status_code <= 599:
+                last_error = f"HTTP {status_code}"
+                if attempt + 1 < attempts:
+                    time.sleep(_BACKOFF_SECONDS[attempt])
+                    continue
+                return FetchResult(canonical_url, canonical_url, "unavailable", status_code, "", None, None, last_error)
+            if status_code < 200 or status_code >= 300:
+                return FetchResult(canonical_url, canonical_url, "unavailable", status_code, "", None, None, f"HTTP {status_code}")
+            try:
+                final_url = canonicalize_epic_url(response.url)
+            except ValueError:
+                return FetchResult(canonical_url, response.url, "unavailable", status_code, "", None, None, "redirected outside official Epic documentation")
+            content_type = response.headers.get("Content-Type", "").casefold()
+            if not content_type.startswith("text/html"):
+                return FetchResult(canonical_url, final_url, "unavailable", status_code, "", None, None, f"non-HTML content type: {content_type or 'missing'}")
+            html_bytes = getattr(response, "content", response.text.encode("utf-8"))
+            cache_path = _cache_response(cache_dir, canonical_url, response, html_bytes)
+            return FetchResult(
+                canonical_url, final_url, "fetched", status_code,
+                html_bytes.decode(getattr(response, "encoding", None) or "utf-8"),
+                cache_path, sha256(html_bytes).hexdigest(), ""
+            )
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as error:
+            last_error = f"{type(error).__name__}: {error}"
+            if attempt + 1 < attempts:
+                time.sleep(_BACKOFF_SECONDS[attempt])
+                continue
+    return FetchResult(canonical_url, canonical_url, "unavailable", None, "", None, None, last_error)
+
+
+def _taxonomy_counts(pages: tuple[DiscoveryRow, ...], categories: tuple[str, ...]) -> dict[str, int]:
+    return {category: sum(row.category == category for row in pages) for category in categories}
+
+
+def _report(
+    seed_url: str, ue_version: str, pages: tuple[DiscoveryRow, ...], categories: tuple[str, ...], missing: tuple[str, ...] = ()
+) -> DiscoveryReport:
+    return DiscoveryReport(
+        seed_url=seed_url,
+        ue_version=ue_version,
+        pages=pages,
+        category_counts=_taxonomy_counts(pages, categories),
+        status_counts=dict(sorted(Counter(row.status for row in pages).items())),
+        missing_companion_topics=missing,
+    )
+
+
+def _excluded_reason(url: str, scope: dict[str, object]) -> str | None:
+    path = canonicalize_epic_url(url)
+    for fragment in scope["excluded_path_fragments"]:
+        if str(fragment) in path:
+            return f"excluded by scope fragment: {fragment}"
+    return None
+
+
+def discover_scope_from_fetcher(
+    scope: dict[str, object], fetcher: Callable[[str], FetchResult]
+) -> DiscoveryReport:
+    """Discover and validate taxonomy pages using an injected fetch boundary."""
+    seed_url = canonicalize_epic_url(str(scope["seed_url"]))
+    ue_version = str(scope["ue_version"])
+    categories = tuple(str(category) for category in scope["required_categories"])
+    seed = fetcher(seed_url)
+    if seed.status == "unavailable":
+        return _report(seed_url, ue_version, (), categories)
+    taxonomy = extract_taxonomy(seed.html_text, seed.final_url, categories)
+    rows: list[DiscoveryRow] = []
+    for category in categories:
+        for canonical_url in taxonomy[category]:
+            excluded_reason = _excluded_reason(canonical_url, scope)
+            if excluded_reason:
+                rows.append(DiscoveryRow(
+                    canonical_url, canonical_url, "", category, "taxonomy", None, 0, "excluded",
+                    excluded_reason, None, "", seed_url,
+                    tuple(scope["article_routes"][category]),
+                ))
+                continue
+            fetched = fetcher(canonical_url)
+            if fetched.status == "unavailable":
+                rows.append(DiscoveryRow(
+                    canonical_url, canonical_url, "", category, "taxonomy", None, 0, "unavailable",
+                    fetched.error or "page unavailable", None, "", seed_url,
+                    tuple(scope["article_routes"][category]),
+                ))
+                continue
+            page = extract_page(fetched.html_text, fetched.final_url)
+            if page.ue_version != ue_version:
+                status: DiscoveryStatus = "version_mismatch"
+                reason = f"UE {ue_version} version evidence was not found"
+            else:
+                status = "ingested"
+                reason = "UE 5.8 version evidence verified"
+            rows.append(DiscoveryRow(
+                page.canonical_url, canonical_url, page.title, category, "taxonomy", None, 0,
+                status, reason, page.ue_version, page.version_evidence, seed_url,
+                tuple(scope["article_routes"][category]), page.official_links,
+            ))
+    return _report(seed_url, ue_version, tuple(rows), categories)
+
+
+def discover_scope(scope: dict[str, object], cache_dir: Path, *, refresh: bool = False) -> DiscoveryReport:
+    """Discover taxonomy pages through the production HTTP/cache boundary."""
+    with requests.Session() as session:
+        return discover_scope_from_fetcher(
+            scope,
+            lambda url: fetch_page(session, url, cache_dir, refresh=refresh),
+        )
+
+
+def _normalise_topic(value: str) -> str:
+    return " ".join(value.casefold().replace("eos", "epic online services").split())
+
+
+def _covers_topic(topic: str, link: OfficialLink, target_title: str) -> bool:
+    topic_text = _normalise_topic(topic)
+    haystack = _normalise_topic(f"{link.text} {target_title}")
+    if topic_text in haystack:
+        return True
+    topic_terms = {term for term in topic_text.split() if term not in {"and", "for", "the", "with"}}
+    return bool(topic_terms) and topic_terms.issubset(set(haystack.split()))
+
+
+def _is_dedicated_or_lyra(row: DiscoveryRow) -> bool:
+    text = f"{row.canonical_url} {row.title}".casefold()
+    return "dedicated-server" in text or "lyra" in text or "epic-online-services" in text
+
+
+def select_companions(report: DiscoveryReport, scope: dict[str, object]) -> DiscoveryReport:
+    """Choose a deterministic, one-hop set of required companion references."""
+    categories = tuple(str(category) for category in scope["required_categories"])
+    topics = tuple(str(topic) for topic in scope["required_companion_topics"])
+    accepted = tuple(row for row in report.pages if row.status == "ingested")
+    known_pages = {row.canonical_url: row for row in accepted}
+    candidates: dict[str, tuple[DiscoveryRow, OfficialLink, tuple[str, ...]]] = {}
+    for source in accepted:
+        for link in source.outgoing_links:
+            target = known_pages.get(link.url)
+            title = target.title if target else link.url.rsplit("/", 1)[-1].replace("-", " ")
+            covered = tuple(topic for topic in topics if _covers_topic(topic, link, title))
+            if not covered:
+                continue
+            current = candidates.get(link.url)
+            rank = (
+                0 if any(_normalise_topic(topic) in _normalise_topic(f"{link.text} {title}") for topic in covered) else 1,
+                0 if _is_dedicated_or_lyra(source) else 1,
+                0 if target and target.ue_version == report.ue_version else 1,
+                len(link.url),
+                link.url,
+            )
+            if current is None:
+                candidates[link.url] = (source, link, covered)
+                continue
+            old_source, old_link, old_covered = current
+            old_target = known_pages.get(old_link.url)
+            old_title = old_target.title if old_target else old_link.url.rsplit("/", 1)[-1].replace("-", " ")
+            old_rank = (
+                0 if any(_normalise_topic(topic) in _normalise_topic(f"{old_link.text} {old_title}") for topic in old_covered) else 1,
+                0 if _is_dedicated_or_lyra(old_source) else 1,
+                0 if old_target and old_target.ue_version == report.ue_version else 1,
+                len(old_link.url), old_link.url,
+            )
+            if rank < old_rank:
+                candidates[link.url] = (source, link, covered)
+
+    topic_masks = {topic: 1 << index for index, topic in enumerate(topics)}
+    candidate_rows = []
+    for url, (source, link, covered) in candidates.items():
+        target = known_pages.get(url)
+        title = target.title if target else link.url.rsplit("/", 1)[-1].replace("-", " ")
+        rank = (
+            0 if any(_normalise_topic(topic) in _normalise_topic(f"{link.text} {title}") for topic in covered) else 1,
+            0 if _is_dedicated_or_lyra(source) else 1,
+            0 if target and target.ue_version == report.ue_version else 1,
+            len(url), url,
+        )
+        mask = sum(topic_masks[topic] for topic in covered)
+        candidate_rows.append((rank, source, link, covered, target, title, mask))
+    candidate_rows.sort(key=lambda candidate: candidate[0])
+
+    # The scope has only nine companion topics, so a bitmask dynamic program
+    # provides an exact minimum set cover without extending discovery past one hop.
+    target_mask = 0
+    for candidate in candidate_rows:
+        target_mask |= candidate[-1]
+    states: dict[int, tuple[int, ...]] = {0: ()}
+    for index, candidate in enumerate(candidate_rows):
+        for covered_mask, selected_indexes in tuple(states.items()):
+            new_mask = covered_mask | candidate[-1]
+            if new_mask == covered_mask:
+                continue
+            proposal = selected_indexes + (index,)
+            current = states.get(new_mask)
+            proposal_key = (len(proposal), tuple(candidate_rows[item][0] for item in proposal))
+            if current is None or proposal_key < (
+                len(current), tuple(candidate_rows[item][0] for item in current)
+            ):
+                states[new_mask] = proposal
+
+    selected_indexes = states.get(target_mask, ())
+    selected_mask = 0
+    selected: list[DiscoveryRow] = []
+    for index in selected_indexes:
+        _, source, link, covered, target, title, mask = candidate_rows[index]
+        selected_mask |= mask
+        selected.append(DiscoveryRow(
+            link.url, link.url, title, source.category, "required_prerequisite", covered[0], 1,
+            "ingested", "selected from one-hop official link", target.ue_version if target else None,
+            target.version_evidence if target else "not fetched; selected from accepted page link",
+            source.canonical_url, source.wiki_consumers,
+        ))
+
+    missing = tuple(topic for topic in topics if not selected_mask & topic_masks[topic])
+    for topic in missing:
+        synthetic_url = (
+            "https://dev.epicgames.com/documentation/en-us/unreal-engine/"
+            f"missing-companion-{quote(topic.casefold().replace(' ', '-'), safe='-')}"
+        )
+        selected.append(DiscoveryRow(
+            synthetic_url, synthetic_url, "", "", "required_prerequisite", topic, 1,
+            "unavailable", f"missing required companion topic: {topic}", None, "", report.seed_url, (),
+        ))
+    return _report(report.seed_url, report.ue_version, report.pages + tuple(selected), categories, missing)
+
+
+def report_as_json(report: DiscoveryReport) -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "seed_url": report.seed_url,
+        "ue_version": report.ue_version,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "category_counts": dict(report.category_counts),
+        "status_counts": dict(report.status_counts),
+        "missing_companion_topics": list(report.missing_companion_topics),
+        "pages": [
+            {key: value for key, value in asdict(row).items() if key != "outgoing_links"}
+            for row in report.pages
+        ],
+    }
+
+
+def _load_scope(path: Path) -> dict[str, object]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    discover = subparsers.add_parser("discover", help="discover the scoped UE documentation set")
+    discover.add_argument("--scope", type=Path, required=True)
+    discover.add_argument("--cache-dir", type=Path, required=True)
+    discover.add_argument("--report", type=Path, required=True)
+    discover.add_argument("--refresh", action="store_true")
+    args = parser.parse_args(argv)
+    scope = _load_scope(args.scope)
+    report = select_companions(discover_scope(scope, args.cache_dir, refresh=args.refresh), scope)
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps(report_as_json(report), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    categories = tuple(str(category) for category in scope["required_categories"])
+    return 0 if all(report.category_counts.get(category, 0) >= 1 for category in categories) else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

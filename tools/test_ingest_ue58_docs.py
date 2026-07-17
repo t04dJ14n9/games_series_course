@@ -2,22 +2,173 @@ import importlib.util
 import hashlib
 import json
 from pathlib import Path
+import sys
+import tempfile
 import unittest
+
+from requests.exceptions import Timeout
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).with_name("fixtures") / "ue58-docs"
+sys.path.insert(0, str(Path(__file__).parent))
 MODULE_PATH = Path(__file__).with_name("ue58_docs.py")
 SPEC = importlib.util.spec_from_file_location("ue58_docs", MODULE_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
+sys.modules[SPEC.name] = MODULE
 SPEC.loader.exec_module(MODULE)
+INGEST_PATH = Path(__file__).with_name("ingest_ue58_docs.py")
+INGEST_SPEC = importlib.util.spec_from_file_location("ingest_ue58_docs", INGEST_PATH)
+INGEST = importlib.util.module_from_spec(INGEST_SPEC)
+assert INGEST_SPEC.loader is not None
+sys.modules[INGEST_SPEC.name] = INGEST
+INGEST_SPEC.loader.exec_module(INGEST)
 SCOPE = json.loads(
     Path(__file__).with_name("ue58_docs_scope.json").read_text(encoding="utf-8")
 )
 
+DEDICATED_SERVER_URL = (
+    "https://dev.epicgames.com/documentation/en-us/unreal-engine/dedicated-server-setup"
+)
+IRIS_URL = (
+    "https://dev.epicgames.com/documentation/en-us/unreal-engine/iris-replication-system"
+)
+WRONG_VERSION_URL = (
+    "https://dev.epicgames.com/documentation/en-us/unreal-engine/network-multiplayer-programming"
+)
+UNAVAILABLE_URL = (
+    "https://dev.epicgames.com/documentation/en-us/unreal-engine/replay-system"
+)
+
+
+class FakeResponse:
+    def __init__(self, status_code: int, text: str, url: str) -> None:
+        self.status_code = status_code
+        self.text = text
+        self.content = text.encode("utf-8")
+        self.url = url
+        self.headers = {"Content-Type": "text/html; charset=utf-8", "ETag": "fixture"}
+
+    def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+
+class FakeSession:
+    def __init__(self, responses: list[object]) -> None:
+        self.responses = list(responses)
+        self.request_count = 0
+
+    def get(self, _url: str, **_kwargs: object) -> FakeResponse:
+        self.request_count += 1
+        response = self.responses.pop(0)
+        if isinstance(response, BaseException):
+            raise response
+        assert isinstance(response, FakeResponse)
+        return response
+
+
+def response(status_code: int, html: str, url: str = DEDICATED_SERVER_URL) -> FakeResponse:
+    return FakeResponse(status_code, html, url)
+
+
+def fixture_fetcher():
+    pages = {
+        SCOPE["seed_url"]: fixture("networking-index.html"),
+        DEDICATED_SERVER_URL: fixture("dedicated-server.html"),
+        IRIS_URL: fixture("iris.html"),
+        WRONG_VERSION_URL: fixture("version-mismatch.html"),
+    }
+
+    def fetch(url: str):
+        if url == UNAVAILABLE_URL:
+            return INGEST.FetchResult(url, url, "unavailable", 503, "", None, None, "fixture unavailable")
+        html = pages.get(url)
+        if html is None:
+            html = "<title>Example | Unreal Engine 5.8 Documentation</title><main><h1>Example</h1></main>"
+        return INGEST.FetchResult(url, url, "fetched", 200, html, None, "fixture", "")
+
+    return fetch
+
+
+def fixture_report():
+    source = INGEST.DiscoveryRow(
+        canonical_url=DEDICATED_SERVER_URL,
+        discovered_url=DEDICATED_SERVER_URL,
+        title="Dedicated Server Setup",
+        category="Basics",
+        scope_reason="taxonomy",
+        companion_topic=None,
+        link_depth=0,
+        status="ingested",
+        status_reason="fixture",
+        ue_version="5.8",
+        version_evidence="fixture",
+        discovered_from=SCOPE["seed_url"],
+        wiki_consumers=tuple(SCOPE["article_routes"]["Basics"]),
+        outgoing_links=tuple(
+            MODULE.OfficialLink(topic.title(), f"https://dev.epicgames.com/documentation/en-us/unreal-engine/{index}-guide")
+            for index, topic in enumerate(SCOPE["required_companion_topics"], start=1)
+        ),
+    )
+    return INGEST.DiscoveryReport(
+        SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, ()
+    )
+
 
 def fixture(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_retry_then_cache_uses_canonical_sha_filename(self):
+        session = FakeSession([Timeout(), response(200, fixture("dedicated-server.html"))])
+        with tempfile.TemporaryDirectory() as directory:
+            result = INGEST.fetch_page(
+                session,
+                DEDICATED_SERVER_URL,
+                Path(directory),
+                retries=2,
+            )
+            cached = INGEST.fetch_page(session, DEDICATED_SERVER_URL, Path(directory))
+            expected_name = hashlib.sha256(DEDICATED_SERVER_URL.encode("utf-8")).hexdigest()
+            self.assertEqual(result.status, "fetched")
+            self.assertEqual(cached.status, "cached")
+            self.assertEqual(session.request_count, 2)
+            self.assertEqual(result.cache_path.name, f"{expected_name}.html")
+
+    def test_failed_or_wrong_version_page_remains_an_explicit_gap(self):
+        report = INGEST.discover_scope_from_fetcher(SCOPE, fixture_fetcher())
+        statuses = {row.canonical_url: row.status for row in report.pages}
+        self.assertEqual(statuses[WRONG_VERSION_URL], "version_mismatch")
+        self.assertEqual(statuses[UNAVAILABLE_URL], "unavailable")
+
+    def test_companions_are_one_hop_required_and_topic_justified(self):
+        report = INGEST.select_companions(fixture_report(), SCOPE)
+        companions = [row for row in report.pages if row.scope_reason == "required_prerequisite"]
+        self.assertTrue(companions)
+        for row in companions:
+            self.assertEqual(row.link_depth, 1)
+            self.assertTrue(row.companion_topic)
+
+    def test_companion_selection_uses_the_smallest_cover(self):
+        topics = ("one", "two", "three", "four", "five", "six")
+        scope = dict(SCOPE, required_companion_topics=list(topics))
+        links = (
+            MODULE.OfficialLink("one two three four", "https://dev.epicgames.com/documentation/en-us/unreal-engine/a"),
+            MODULE.OfficialLink("one two five", "https://dev.epicgames.com/documentation/en-us/unreal-engine/b"),
+            MODULE.OfficialLink("three four six", "https://dev.epicgames.com/documentation/en-us/unreal-engine/c"),
+        )
+        source = INGEST.DiscoveryRow(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture", SCOPE["seed_url"], (), links,
+        )
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, ()),
+            scope,
+        )
+        companions = [row for row in report.pages if row.scope_reason == "required_prerequisite"]
+        self.assertEqual({row.canonical_url for row in companions}, {links[1].url, links[2].url})
 
 
 class CanonicalizationTests(unittest.TestCase):
@@ -54,6 +205,21 @@ class CanonicalizationTests(unittest.TestCase):
 
 
 class TaxonomyTests(unittest.TestCase):
+    def test_extracts_official_links_from_epic_directory_cards(self):
+        taxonomy = MODULE.extract_taxonomy(
+            "<main><h2>Basics</h2><block-dir-item-md "
+            "href='https://dev.epicgames.com/documentation/unreal-engine/networking-basics'>"
+            "</block-dir-item-md></main>",
+            SCOPE["seed_url"],
+            ("Basics",),
+        )
+        self.assertEqual(
+            taxonomy,
+            {"Basics": (
+                "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-basics",
+            )},
+        )
+
     def test_extracts_all_nine_categories_without_navigation_duplicates(self):
         taxonomy = MODULE.extract_taxonomy(
             fixture("networking-index.html"),

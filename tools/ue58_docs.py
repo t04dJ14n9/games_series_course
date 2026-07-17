@@ -351,6 +351,10 @@ class _TaxonomyParser(HTMLParser):
                 self._heading_links.append(href)
             elif self._current_category is not None and href:
                 self.links.append((self._current_category, href))
+        if self.in_main and tag == "block-dir-item-md" and self._current_category is not None:
+            href = dict(attrs).get("href")
+            if href:
+                self.links.append((self._current_category, href))
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.casefold()
