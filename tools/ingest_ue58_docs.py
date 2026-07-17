@@ -11,6 +11,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import time
 from typing import Callable, Literal, Mapping, Sequence
 from urllib.parse import quote
@@ -249,23 +250,19 @@ def discover_scope_from_fetcher(
     for category in categories:
         for canonical_url in taxonomy[category]:
             excluded_reason = _excluded_reason(canonical_url, scope)
-            if excluded_reason:
-                rows.append(DiscoveryRow(
-                    canonical_url, canonical_url, "", category, "taxonomy", None, 0, "excluded",
-                    excluded_reason, None, "", seed_url,
-                    tuple(scope["article_routes"][category]),
-                ))
-                continue
             fetched = fetcher(canonical_url)
             if fetched.status == "unavailable":
                 rows.append(DiscoveryRow(
                     canonical_url, canonical_url, "", category, "taxonomy", None, 0, "unavailable",
-                    fetched.error or "page unavailable", None, "", seed_url,
+                    "; ".join(filter(None, (excluded_reason, fetched.error or "page unavailable"))), None, "", seed_url,
                     tuple(scope["article_routes"][category]),
                 ))
                 continue
             page = extract_page(fetched.html_text, fetched.final_url)
-            if page.ue_version != ue_version:
+            if excluded_reason:
+                status = "excluded"
+                reason = excluded_reason
+            elif page.ue_version != ue_version:
                 status: DiscoveryStatus = "version_mismatch"
                 reason = f"UE {ue_version} version evidence was not found"
             else:
@@ -550,6 +547,40 @@ def _generated_files(generated_dir: Path) -> tuple[Path, ...]:
     allowed = {manifest, *raw_root.glob("*.md")}
     if not files or any(path.is_symlink() or path not in allowed for path in files):
         raise ValueError("generated raw tree contains an unexpected or unsafe file")
+    try:
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        records = payload["records"]
+    except (OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+        raise ValueError("generated source manifest is malformed") from error
+    if not isinstance(records, list):
+        raise ValueError("generated source manifest records must be a list")
+    expected: dict[str, str] = {}
+    prefix = "raw/unreal-engine/ue58-dedicated-server/"
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("status"), str):
+            raise ValueError("generated source manifest record is malformed")
+        raw_path = record.get("raw_path")
+        raw_sha256 = record.get("raw_sha256")
+        if record["status"] != "ingested":
+            if raw_path is not None or raw_sha256 is not None:
+                raise ValueError("non-ingested manifest record must not name a raw record")
+            continue
+        if (
+            not isinstance(raw_path, str) or not raw_path.startswith(prefix) or "/../" in raw_path
+            or not raw_path.endswith(".md") or not isinstance(raw_sha256, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", raw_sha256)
+        ):
+            raise ValueError("ingested manifest record has invalid raw_path or raw_sha256")
+        if raw_path in expected:
+            raise ValueError("generated source manifest repeats a raw_path")
+        expected[raw_path] = raw_sha256
+    actual = {path.relative_to(generated_dir).as_posix(): path for path in raw_root.glob("*.md")}
+    if set(actual) != set(expected):
+        raise ValueError("generated raw Markdown files do not exactly match the source manifest")
+    for raw_path, expected_hash in expected.items():
+        actual_hash = sha256(actual[raw_path].read_bytes()).hexdigest()
+        if actual_hash != expected_hash:
+            raise ValueError(f"generated raw record raw_sha256 mismatch: {raw_path}")
     return files
 
 
@@ -585,18 +616,27 @@ def render_raw_tree(
         raise FileExistsError(f"refusing to overwrite generated output: {output_dir}")
     rows = _load_report_rows(report_path)
     raw_records: dict[str, str] = {}
-    pages = {}
+    pages: dict[str, tuple[object, CurationRecord | None]] = {}
     for row in rows:
-        if row.status != "ingested":
+        if row.status == "unavailable":
             continue
-        html_path, _ = _cache_paths(cache_dir, row.canonical_url)
-        if not html_path.is_file():
-            raise FileNotFoundError(f"missing cached page for {row.canonical_url}: {html_path}")
-        page = extract_page(html_path.read_text(encoding="utf-8"), row.canonical_url)
+        cached = _cached_result(row.canonical_url, cache_dir)
+        if cached is None:
+            raise FileNotFoundError(f"missing valid cached page for {row.canonical_url}")
+        page = extract_page(cached.html_text, cached.final_url)
+        if row.status == "ingested" and (
+            page.canonical_url != row.canonical_url
+            or page.ue_version != str(scope["ue_version"])
+            or row.ue_version != str(scope["ue_version"])
+        ):
+            raise ValueError(f"ingested cached page no longer matches UE {scope['ue_version']} discovery evidence: {row.canonical_url}")
+        if row.status != "ingested":
+            pages[row.canonical_url] = (page, None)
+            continue
         curation = _load_curation(curation_dir / f"{slug_from_url(row.canonical_url)}.json")
         raw_records[row.canonical_url] = render_raw_record(row, page, curation, collected)
         pages[row.canonical_url] = (page, curation)
-    manifest = build_manifest(rows, raw_records, collected)
+    manifest = build_manifest(rows, raw_records, collected, tuple(str(category) for category in scope["required_categories"]))
     manifest["seed_url"] = str(scope["seed_url"])
     manifest["required_categories"] = list(scope["required_categories"])
     for record in manifest["records"]:
@@ -607,7 +647,7 @@ def render_raw_tree(
             record["published"] = page.published or "Unknown"
             record["content_sha256"] = page.content_sha256
             record["feature_labels"] = list(page.feature_labels)
-            record["related_official_urls"] = list(curation.related_official_urls)
+            record["related_official_urls"] = list(curation.related_official_urls) if curation else []
     raw_root = output_dir / "raw" / "unreal-engine" / "ue58-dedicated-server"
     raw_root.mkdir(parents=True)
     files: list[Path] = []

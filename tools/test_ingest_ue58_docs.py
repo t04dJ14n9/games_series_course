@@ -185,6 +185,69 @@ class RawRecordTests(unittest.TestCase):
         self.assertNotIn("authorization:", text.casefold())
         self.assertNotIn("utm_", text.casefold())
 
+    def test_exact_command_with_documented_placeholders_is_preserved(self):
+        page = MODULE.extract_page(
+            "<title>Placeholders | Unreal Engine 5.8 Documentation</title><main>"
+            "<h1>Placeholders</h1><h2>Build</h2>"
+            "<pre>ProductId=&lt;PROJECT_NAME&gt; SandboxId=&lt;SANDBOX_NAME&gt; Port=&lt;PORT_NUMBER&gt;</pre>"
+            "</main>", DEDICATED_SERVER_URL,
+        )
+        command = "ProductId=<PROJECT_NAME> SandboxId=<SANDBOX_NAME> Port=<PORT_NUMBER>"
+        curation = MODULE.CurationRecord(
+            DEDICATED_SERVER_URL, (MODULE.CuratedSection("Build", ("Set local project values.",)),),
+            (MODULE.CuratedCommand("Configure identifiers", "ini", command),), (), (),
+        )
+        text = MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
+        self.assertIn(command, text)
+        self.assertNotIn("<redacted>", text)
+
+    def test_rejects_local_home_paths_in_notes_headings_and_commands(self):
+        for location, value in (
+            ("notes", "/home/alice/.config"), ("headings", r"C:\\Users\\alice\\secret"),
+            ("commands", "~/Library/Application Support"), ("notes", "tmp/ue58-docs/pages/cache.html"),
+        ):
+            with self.subTest(location=location):
+                heading = value if location == "headings" else "Build"
+                command = value if location == "commands" else "MyGameServer -log -port=7777"
+                page = MODULE.ExtractedPage(
+                    DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Example | Unreal Engine 5.8 Documentation",
+                    "5.8", "fixture", "", ("Example", heading), ("A short source paragraph.",),
+                    (command,), (), (), "fixture",
+                )
+                curation = MODULE.CurationRecord(
+                    DEDICATED_SERVER_URL,
+                    (MODULE.CuratedSection(heading, (value if location == "notes" else "A reviewed note.",)),),
+                    (MODULE.CuratedCommand("Run", "shell", command),), (), (),
+                )
+                with self.assertRaisesRegex(ValueError, "publication-sensitive"):
+                    MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
+
+    def test_rejects_full_or_long_source_prose_but_allows_short_fragment(self):
+        paragraph = (
+            "Configure the dedicated server target before cooking content and launching a client "
+            "because every participant must use the same compatible network build."
+        )
+        page = MODULE.ExtractedPage(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Example | Unreal Engine 5.8 Documentation",
+            "5.8", "fixture", "", ("Example", "Build"), (paragraph,), (), (), (), "fixture",
+        )
+        for note in (
+            f"Reviewer note: {paragraph}", f"{paragraph} This is retained for context.",
+            "Configure the dedicated server target before cooking content and launching a client because every participant must use the same compatible network build with additional text.",
+        ):
+            with self.subTest(note=note):
+                curation = MODULE.CurationRecord(
+                    DEDICATED_SERVER_URL, (MODULE.CuratedSection("Build", (note,)),), (), (), (),
+                )
+                with self.assertRaisesRegex(ValueError, "source prose"):
+                    MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
+        allowed = MODULE.CurationRecord(
+            DEDICATED_SERVER_URL,
+            (MODULE.CuratedSection("Build", ("The source says to configure the dedicated server target; verify compatible builds before testing.",)),),
+            (), (), (),
+        )
+        self.assertIn("verify compatible builds", MODULE.render_raw_record(accepted_row(), page, allowed, "2026-07-17"))
+
     def test_incomplete_curation_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "technical_sections"):
             MODULE.render_raw_record(accepted_row(), extracted_page(), incomplete_curation(), "2026-07-17")
@@ -196,7 +259,10 @@ class RawRecordTests(unittest.TestCase):
             target = generated / "raw/unreal-engine/ue58-dedicated-server/example.md"
             target.parent.mkdir(parents=True)
             target.write_text("generated", encoding="utf-8")
-            (generated / "source-manifest.json").write_text("{}\n", encoding="utf-8")
+            (generated / "source-manifest.json").write_text(json.dumps({"records": [{
+                "status": "ingested", "raw_path": "raw/unreal-engine/ue58-dedicated-server/example.md",
+                "raw_sha256": hashlib.sha256(b"generated").hexdigest(),
+            }]}), encoding="utf-8")
             repository = root / "repository"
             existing = repository / "raw/unreal-engine/ue58-dedicated-server/example.md"
             existing.parent.mkdir(parents=True)
@@ -205,13 +271,104 @@ class RawRecordTests(unittest.TestCase):
                 INGEST.install_raw_tree(generated, repository)
             self.assertEqual(existing.read_text(encoding="utf-8"), "existing")
 
+    def test_install_rejects_manifest_hash_mismatch_before_copying(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            generated = root / "generated"
+            target = generated / "raw/unreal-engine/ue58-dedicated-server/example.md"
+            target.parent.mkdir(parents=True)
+            target.write_text("generated", encoding="utf-8")
+            (generated / "source-manifest.json").write_text(json.dumps({"records": [{
+                "status": "ingested", "raw_path": "raw/unreal-engine/ue58-dedicated-server/example.md",
+                "raw_sha256": "0" * 64,
+            }]}), encoding="utf-8")
+            repository = root / "repository"
+            with self.assertRaisesRegex(ValueError, "raw_sha256"):
+                INGEST.install_raw_tree(generated, repository)
+            self.assertFalse(repository.exists())
+
+    def test_install_rejects_unmanifested_raw_file_before_copying(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            generated = root / "generated"
+            raw_root = generated / "raw/unreal-engine/ue58-dedicated-server"
+            raw_root.mkdir(parents=True)
+            documented = raw_root / "documented.md"
+            documented.write_text("documented", encoding="utf-8")
+            (raw_root / "extra.md").write_text("unexpected", encoding="utf-8")
+            (generated / "source-manifest.json").write_text(json.dumps({"records": [{
+                "status": "ingested", "raw_path": "raw/unreal-engine/ue58-dedicated-server/documented.md",
+                "raw_sha256": hashlib.sha256(b"documented").hexdigest(),
+            }]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exactly match"):
+                INGEST.install_raw_tree(generated, root / "repository")
+
+    def test_install_rejects_manifest_record_without_its_raw_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            generated = root / "generated"
+            (generated / "raw/unreal-engine/ue58-dedicated-server").mkdir(parents=True)
+            (generated / "source-manifest.json").write_text(json.dumps({"records": [{
+                "status": "ingested", "raw_path": "raw/unreal-engine/ue58-dedicated-server/missing.md",
+                "raw_sha256": "0" * 64,
+            }]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "exactly match"):
+                INGEST.install_raw_tree(generated, root / "repository")
+
+    def test_render_preserves_fetched_gap_hash_and_rejects_stale_ingested_cache(self):
+        def write_cache(cache_dir, url, html):
+            html_path, metadata_path = INGEST._cache_paths(cache_dir, url)
+            html_path.parent.mkdir(parents=True, exist_ok=True)
+            html_path.write_text(html, encoding="utf-8")
+            metadata_path.write_text(json.dumps({
+                "final_url": url, "status_code": 200,
+                "content_sha256": hashlib.sha256(html.encode("utf-8")).hexdigest(),
+            }), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache_dir = root / "cache"
+            write_cache(cache_dir, DEDICATED_SERVER_URL, fixture("dedicated-server.html"))
+            write_cache(cache_dir, WRONG_VERSION_URL, fixture("version-mismatch.html"))
+            mismatch = INGEST.DiscoveryRow(
+                WRONG_VERSION_URL, WRONG_VERSION_URL, "Example", "Network Multiplayer Programming",
+                "taxonomy", None, 0, "version_mismatch", "fixture", "5.7", "fixture", SCOPE["seed_url"], (),
+            )
+            report_path = root / "discovery.json"
+            report = INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (accepted_row(), mismatch), {}, {}, ())
+            report_path.write_text(json.dumps(INGEST.report_as_json(report)), encoding="utf-8")
+            curation_dir = root / "curation"
+            curation_dir.mkdir()
+            curation_dir.joinpath("dedicated-server-setup.json").write_text(json.dumps({
+                "canonical_url": DEDICATED_SERVER_URL,
+                "technical_sections": [{"source_heading": "Build", "notes": ["Create the dedicated server build target."]}],
+                "commands": [], "constraints": [], "related_official_urls": [],
+            }), encoding="utf-8")
+            output = root / "generated"
+            INGEST.render_raw_tree(SCOPE, cache_dir, report_path, curation_dir, output, "2026-07-17")
+            manifest = json.loads((output / "source-manifest.json").read_text(encoding="utf-8"))
+            gap = next(record for record in manifest["records"] if record["status"] == "version_mismatch")
+            self.assertEqual(gap["content_sha256"], MODULE.extract_page(fixture("version-mismatch.html"), WRONG_VERSION_URL).content_sha256)
+
+            stale_report = INGEST.DiscoveryReport(SCOPE["seed_url"], "5.8", (accepted_row(),), {}, {}, ())
+            report_path.write_text(json.dumps(INGEST.report_as_json(stale_report)), encoding="utf-8")
+            stale_cache = root / "stale-cache"
+            write_cache(stale_cache, DEDICATED_SERVER_URL, fixture("version-mismatch.html"))
+            with self.assertRaisesRegex(ValueError, "no longer matches"):
+                INGEST.render_raw_tree(SCOPE, stale_cache, report_path, curation_dir, root / "stale-output", "2026-07-17")
+
     def test_fixture_tree_render_hashes_every_raw_record_in_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cache_dir = root / "cache"
-            html_path, _ = INGEST._cache_paths(cache_dir, DEDICATED_SERVER_URL)
+            html_path, metadata_path = INGEST._cache_paths(cache_dir, DEDICATED_SERVER_URL)
             html_path.parent.mkdir(parents=True)
-            html_path.write_text(fixture("dedicated-server.html"), encoding="utf-8")
+            html = fixture("dedicated-server.html")
+            html_path.write_text(html, encoding="utf-8")
+            metadata_path.write_text(json.dumps({
+                "final_url": DEDICATED_SERVER_URL, "status_code": 200,
+                "content_sha256": hashlib.sha256(html.encode("utf-8")).hexdigest(),
+            }), encoding="utf-8")
             report_path = root / "discovery.json"
             report = INGEST.DiscoveryReport(
                 SCOPE["seed_url"], "5.8", (accepted_row(),), {"Basics": 1}, {"ingested": 1}, ()
@@ -236,6 +393,20 @@ class RawRecordTests(unittest.TestCase):
             self.assertIn(raw, files)
             self.assertEqual(record["raw_sha256"], hashlib.sha256(raw.read_bytes()).hexdigest())
             self.assertEqual(record["content_sha256"], extracted_page().content_sha256)
+
+    def test_manifest_uses_scope_category_order_and_retains_fetched_gap_hash(self):
+        mismatch = INGEST.DiscoveryRow(
+            WRONG_VERSION_URL, WRONG_VERSION_URL, "Example", "Network Multiplayer Programming",
+            "taxonomy", None, 0, "version_mismatch", "fixture", "5.7", "fixture",
+            SCOPE["seed_url"], (),
+        )
+        basics = accepted_row()
+        raw = {DEDICATED_SERVER_URL: "# raw\n"}
+        manifest = MODULE.build_manifest(
+            (mismatch, basics), raw, "2026-07-17",
+            ("Basics", "Network Multiplayer Programming"),
+        )
+        self.assertEqual([record["canonical_url"] for record in manifest["records"]], [DEDICATED_SERVER_URL, WRONG_VERSION_URL])
 
 
 class DiscoveryTests(unittest.TestCase):

@@ -80,23 +80,36 @@ _SECRET_ASSIGNMENT = re.compile(
 )
 _AUTHORIZATION = re.compile(r"\bauthorization\s*:\s*[^\n]+", re.IGNORECASE)
 _IDENTIFIER_ASSIGNMENT = re.compile(
-    r"\b(?:product|sandbox|deployment)[_-]?id\b\s*[:=]\s*[^\s`]+", re.IGNORECASE
+    r"\b(?:product|sandbox|deployment)[_-]?id\b\s*[:=]\s*(?P<value>[^\s`]+)", re.IGNORECASE
 )
 _TRACKING_PARAMETERS = re.compile(r"([?&])(?:utm_[^=&\s]+|gclid|fbclid)=[^&#\s]*&?", re.IGNORECASE)
 _TRACKING_TOKEN = re.compile(r"\butm_[a-z0-9_]+\b", re.IGNORECASE)
-_LOCAL_PATH = re.compile(r"(?:(?:~|/Users/)[^\s`]+|tmp/ue58-docs[^\s`]*)")
+_LOCAL_PATH = re.compile(
+    r"(?:~(?:[\\/][^\s`]+)?|/(?:Users|home)/[^\s`]+|[A-Za-z]:[\\/]+Users[\\/][^\s`]+|tmp/ue58-docs(?:[\\/][^\s`]*)?)",
+    re.IGNORECASE,
+)
+_WORD = re.compile(r"[a-z0-9]+(?:['-][a-z0-9]+)*", re.IGNORECASE)
+_MAX_DIRECT_QUOTE_WORDS = 11
 
 
 def _publication_safe(text: str) -> str:
     """Remove data that cannot safely appear in a committed source record."""
     safe = _SECRET_ASSIGNMENT.sub("<redacted>", text)
     safe = _AUTHORIZATION.sub("<redacted>", safe)
-    safe = _IDENTIFIER_ASSIGNMENT.sub("<redacted>", safe)
+    safe = _IDENTIFIER_ASSIGNMENT.sub(_redact_identifier, safe)
     safe = _LOCAL_PATH.sub("<redacted>", safe)
     safe = _TRACKING_PARAMETERS.sub(r"\1", safe)
     safe = _TRACKING_TOKEN.sub("<redacted>", safe)
     safe = safe.replace("?&", "?").replace("?\"", "\"").replace("? ", " ")
     return safe
+
+
+def _redact_identifier(match: re.Match[str]) -> str:
+    """Keep documented local placeholders while redacting portal-assigned IDs."""
+    value = match.group("value")
+    if re.fullmatch(r"<[^<>\s]+>", value):
+        return match.group(0)
+    return "<redacted>"
 
 
 def _require_safe(value: str, field: str) -> None:
@@ -120,13 +133,14 @@ def _validate_curation(row: object, page: ExtractedPage, curation: CurationRecor
     for section in curation.technical_sections:
         if not section.source_heading or section.source_heading not in page.headings:
             raise ValueError("technical_sections source_heading must be an extracted heading")
+        _require_safe(section.source_heading, "technical_sections")
         if not section.notes:
             raise ValueError("technical_sections notes must not be empty")
         for note in section.notes:
             normalised = _normalise(note)
             _require_safe(normalised, "technical_sections")
-            if normalised in source_paragraphs or (source_sequence and normalised == source_sequence):
-                raise ValueError("technical_sections must not reproduce source paragraphs")
+            if _contains_source_prose(normalised, source_paragraphs, source_sequence):
+                raise ValueError("technical_sections must not reproduce source prose")
     if page.feature_labels and not curation.constraints:
         raise ValueError("constraints are required when feature labels are present")
     for constraint in curation.constraints:
@@ -141,6 +155,31 @@ def _validate_curation(row: object, page: ExtractedPage, curation: CurationRecor
     for url in curation.related_official_urls:
         if url not in official_urls:
             raise ValueError("related_official_urls must be extracted official links")
+
+
+def _contains_source_prose(note: str, source_paragraphs: set[str], source_sequence: str) -> bool:
+    """Reject copied paragraphs and long contiguous direct quotations."""
+    if any(paragraph and paragraph in note for paragraph in source_paragraphs):
+        return True
+    if source_sequence and source_sequence in note:
+        return True
+    note_words = tuple(word.casefold() for word in _WORD.findall(note))
+    for source in (*source_paragraphs, source_sequence):
+        source_words = tuple(word.casefold() for word in _WORD.findall(source))
+        for source_start, source_word in enumerate(source_words):
+            for note_start, note_word in enumerate(note_words):
+                if source_word != note_word:
+                    continue
+                length = 0
+                while (
+                    source_start + length < len(source_words)
+                    and note_start + length < len(note_words)
+                    and source_words[source_start + length] == note_words[note_start + length]
+                ):
+                    length += 1
+                    if length > _MAX_DIRECT_QUOTE_WORDS:
+                        return True
+    return False
 
 
 def _consumer_link(route: str) -> str:
@@ -221,13 +260,17 @@ def render_raw_record(row: object, page: ExtractedPage, curation: CurationRecord
 
 
 def build_manifest(
-    rows: Sequence[object], raw_records: Mapping[str, str], collected: str
+    rows: Sequence[object], raw_records: Mapping[str, str], collected: str,
+    category_order: Sequence[str] = (),
 ) -> dict[str, object]:
     """Create the deterministic source manifest and reciprocal raw hashes."""
-    category_order = {category: index for index, category in enumerate(dict.fromkeys(
+    categories = tuple(category_order) or tuple(dict.fromkeys(
         str(getattr(row, "category")) for row in rows if getattr(row, "category", "")
-    ))}
-    ordered_rows = sorted(rows, key=lambda row: (category_order.get(getattr(row, "category"), len(category_order)), getattr(row, "canonical_url")))
+    ))
+    category_indexes = {category: index for index, category in enumerate(categories)}
+    ordered_rows = sorted(rows, key=lambda row: (
+        category_indexes.get(getattr(row, "category"), len(category_indexes)), getattr(row, "canonical_url")
+    ))
     records: list[dict[str, object]] = []
     for row in ordered_rows:
         url = getattr(row, "canonical_url")
@@ -253,7 +296,7 @@ def build_manifest(
         "schema_version": 1, "collection": "UE 5.8 dedicated server documentation",
         "ue_version": "5.8", "collected": collected,
         "seed_url": getattr(rows[0], "discovered_from", "") if rows else "",
-        "required_categories": list(category_order),
+        "required_categories": list(categories),
         "summary": {
             "records": len(records), "rendered": len(raw_records),
             "status_counts": {status: sum(1 for row in rows if getattr(row, "status") == status)
