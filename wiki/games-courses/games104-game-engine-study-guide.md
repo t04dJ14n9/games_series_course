@@ -2,7 +2,7 @@
 
 > Sources: GAMES104 instructors, 2022
 > Raw: [GAMES104 official course materials](../../raw/games-courses/games104-official-course-materials.md)
-> Updated: 2026-07-13
+> Updated: 2026-07-17
 
 ## Overview
 
@@ -60,7 +60,7 @@ The dedicated server keeps the platform/core/resource/world/gameplay/online path
 | Online architecture | Net driver, connections, RPCs, replicated properties, relevancy | Who may send it, who validates it, and who observes it? |
 | Data-oriented/job systems | Task Graph and data-oriented subsystems | What work can run concurrently without violating world-state ownership? |
 
-Use the dedicated-server guide from your separate Unreal/Lyra workspace as the practical companion rather than trying to memorize engine APIs from slides alone. That project and guide are intentionally not redistributed in this course repository.
+Use the linked UE 5.8 dedicated-server wiki route as the practical companion rather than trying to memorize engine APIs from slides alone. The runnable Unreal/Lyra workspace remains separate; this repository contains reviewed guidance and evidence contracts, not the project binaries, private configuration, or runtime proof.
 
 ## A Backend Engineer's Lecture Worksheet
 
@@ -92,6 +92,21 @@ For each major subsystem, mark server-required, server-optional, client-only, or
 
 Add a server metric for tick time and a gameplay counter. Test two clients, latency/packet loss, disconnect/reconnect, and clean shutdown. Record the failure behavior, not just the happy path.
 
+## UE 5.8 Networking Companion
+
+Use the UE 5.8 guides as a practical companion to the archived lectures and milestones. They do not replace the lecture models; they supply a first-party Unreal/Lyra route and explicit evidence gates for applying them.
+
+| GAMES104 reading or milestone | UE 5.8 companion | What to extract |
+|---|---|---|
+| Lectures 18–19: online architecture, authority, synchronization, and prediction | [UE 5.8 Dedicated-Server Handbook](../unreal-engine/ue58-dedicated-server-handbook.md), then [Authority, Replication, RPCs, Ownership, and Movement](../unreal-engine/ue58-authority-replication-rpcs.md) | Separate the control plane from the gameplay data plane, then trace intent, validation, mutation, replicated observation, prediction, and correction. |
+| Lectures 18–19: login, sessions, and connecting players to matches | [Sessions, EOS, Common User, and Lyra](../unreal-engine/ue58-sessions-eos-common-user-lyra.md) | Distinguish identity, session/lobby metadata, address resolution, UE connection, travel, experience activation, and external persistence. |
+| Milestone A: lifecycle map | [UE 5.8 Dedicated-Server Handbook](../unreal-engine/ue58-dedicated-server-handbook.md) and [Deployment, Operations, Replays, and Security](../unreal-engine/ue58-deployment-operations-replays-security.md) | Extend process/world/player lifetime into allocation, readiness, drain, match completion, replay finalization, and classified exit. |
+| Milestone B: one authoritative action | [Authority, Replication, RPCs, Ownership, and Movement](../unreal-engine/ue58-authority-replication-rpcs.md) and [Testing, Network Emulation, Debugging, and Profiling](../unreal-engine/ue58-network-testing-debugging-profiling.md) | Pair the action contract with server/client logs, controlled impairment, correction evidence, and a measured conclusion. |
+| Milestone C: headless cut-line | [UE 5.8 Dedicated-Server Handbook](../unreal-engine/ue58-dedicated-server-handbook.md) and [Deployment, Operations, Replays, and Security](../unreal-engine/ue58-deployment-operations-replays-security.md) | Keep authoritative simulation in the headless process while assigning fleet, persistence, secrets, rollout, DDoS protection, and cross-region routing to explicit external owners. |
+| Milestone D: budget and failure test | [Testing, Network Emulation, Debugging, and Profiling](../unreal-engine/ue58-network-testing-debugging-profiling.md) and [Deployment, Operations, Replays, and Security](../unreal-engine/ue58-deployment-operations-replays-security.md) | Record a reproducible process topology, impairment profile, profiler/trace capture, tick and replication evidence, recovery behavior, and operational shutdown proof. |
+
+Complete the companion exercises in the same order as the [backend learning path's comprehensive UE route](backend-to-game-engine-learning-path.md#ue-58-dedicated-server-documentation-route). Keep editor, local macOS, packaged-target, and externally verified results labelled as different evidence lanes.
+
 ## Common Traps
 
 - Treating the dedicated server as a stateless REST service.
@@ -103,6 +118,7 @@ Add a server metric for tick time and a gameplay counter. Test two clients, late
 
 ## See Also
 
+- [UE 5.8 Dedicated-Server Handbook](../unreal-engine/ue58-dedicated-server-handbook.md)
 - [Backend to Game-Backend Learning Path](backend-to-game-engine-learning-path.md)
 - [GAMES101 Foundations Study Guide](games101-foundations-study-guide.md)
 - [Simulation and Animation Track](simulation-and-animation-track.md)

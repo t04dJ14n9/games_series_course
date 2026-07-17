@@ -13,6 +13,7 @@ import unittest
 
 
 MODULE_PATH = Path(__file__).with_name("verify_ue58_wiki.py")
+ROOT = Path(__file__).resolve().parents[1]
 DATE = "2026-07-17"
 CATEGORIES = [
     "Basics",
@@ -394,3 +395,34 @@ class VerifierTests(unittest.TestCase):
     def test_index_and_log_contracts_fail_when_missing(self):
         self.assertHasIssue(mutate("remove_index"), "missing index entry")
         self.assertHasIssue(mutate("remove_log"), "missing ingest log entry")
+
+    def test_existing_learning_paths_link_to_ue58_handbook(self):
+        for path in (
+            ROOT / "wiki/games-courses/backend-to-game-engine-learning-path.md",
+            ROOT / "wiki/games-courses/games104-game-engine-study-guide.md",
+        ):
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("../unreal-engine/ue58-dedicated-server-handbook.md", text)
+
+    def test_backend_route_links_all_ue58_articles_in_prescribed_order(self):
+        text = (
+            ROOT / "wiki/games-courses/backend-to-game-engine-learning-path.md"
+        ).read_text(encoding="utf-8")
+        ordered_names = (
+            "ue58-dedicated-server-handbook.md",
+            "ue58-build-cook-package-run.md",
+            "ue58-authority-replication-rpcs.md",
+            "ue58-sessions-eos-common-user-lyra.md",
+            "ue58-network-testing-debugging-profiling.md",
+            "ue58-iris-and-replication-graph.md",
+            "ue58-deployment-operations-replays-security.md",
+        )
+        positions = [text.find(f"../unreal-engine/{name}") for name in ordered_names]
+        self.assertTrue(all(position >= 0 for position in positions), positions)
+        self.assertEqual(positions, sorted(positions))
+
+    def test_index_has_unreal_engine_topic_and_all_articles(self):
+        index = (ROOT / "wiki/index.md").read_text(encoding="utf-8")
+        self.assertIn("## unreal-engine", index)
+        for article in ARTICLES:
+            self.assertEqual(index.count(article), 1)

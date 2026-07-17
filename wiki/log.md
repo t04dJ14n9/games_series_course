@@ -34,3 +34,13 @@
 ## [2026-07-16] ingest | Backend to Game-Backend Learning Path
 
 ## [2026-07-16] lint | 0 issues found, 0 auto-fixed
+
+## [2026-07-17] ingest | UE 5.8 Dedicated-Server Handbook
+- Added: Build, Cook, Package, and Run
+- Added: Authority, Replication, RPCs, Ownership, and Movement
+- Added: Iris and Replication Graph
+- Added: Sessions, EOS, Common User, and Lyra
+- Added: Testing, Network Emulation, Debugging, and Profiling
+- Added: Deployment, Operations, Replays, and Security
+- Updated: Backend to Game-Backend Learning Path
+- Updated: GAMES104 Game-Engine Study Guide

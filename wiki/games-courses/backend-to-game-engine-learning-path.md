@@ -2,7 +2,7 @@
 
 > Sources: GAMES001–GAMES401 course family, publication dates vary; Jason Gregory, Game Engine Architecture, 2026 Volume I: Foundations and Core Engine Systems (Zotero companion); Jason Gregory, Game Engine Architecture, 2026 Volume II: Graphics, Motion, and Sound (Zotero companion)
 > Raw: [GAMES001](../../raw/games-courses/games001-official-course-materials.md); [GAMES002](../../raw/games-courses/games002-official-course-materials.md); [GAMES003](../../raw/games-courses/games003-official-course-materials.md); [GAMES101](../../raw/games-courses/games101-official-course-materials.md); [GAMES102](../../raw/games-courses/games102-official-course-materials.md); [GAMES103](../../raw/games-courses/games103-official-course-materials.md); [GAMES104](../../raw/games-courses/games104-official-course-materials.md); [GAMES105](../../raw/games-courses/games105-official-course-materials.md); [GAMES106](../../raw/games-courses/games106-official-course-materials.md); [GAMES201](../../raw/games-courses/games201-official-course-materials.md); [GAMES202](../../raw/games-courses/games202-official-course-materials.md); [GAMES203](../../raw/games-courses/games203-official-course-materials.md); [GAMES204](../../raw/games-courses/games204-official-course-materials.md); [GAMES301](../../raw/games-courses/games301-official-course-materials.md); [GAMES302](../../raw/games-courses/games302-official-course-materials.md); [GAMES401](../../raw/games-courses/games401-official-course-materials.md)
-> Updated: 2026-07-16
+> Updated: 2026-07-17
 
 ## Overview
 
@@ -253,6 +253,20 @@ The platform rule is simple: finish deterministic Mac evidence first, run the or
 **Backend translation:** How do tick spikes, replication bytes, actor counts, relevancy, and client render cost replace average request throughput as capacity-planning signals?
 
 **Exit artifact:** A budget sheet with tick p50/p95/p99/max, bytes per connection, replicated actor count, prioritization thresholds, and an LOD/relevancy policy.
+
+## UE 5.8 Dedicated-Server Documentation Route
+
+Use this first-party companion route before attempting the Week 18 vertical slice. It turns the curriculum's engine and networking concepts into one ordered UE 5.8 study sequence while keeping source reading, local evidence, and external platform verification distinct:
+
+1. Start with the [UE 5.8 Dedicated-Server Handbook](../unreal-engine/ue58-dedicated-server-handbook.md) to establish the continuously simulated authority model, process boundaries, Lyra path, and server-plus-two-clients evidence contract.
+2. Read [Build, Cook, Package, and Run](../unreal-engine/ue58-build-cook-package-run.md) to separate target products, cooked content, staging, launch configuration, and truthful platform labels.
+3. Work through [Authority, Replication, RPCs, Ownership, and Movement](../unreal-engine/ue58-authority-replication-rpcs.md) and trace one predicted client action through server validation, authoritative mutation, replication, and correction.
+4. Add the control plane with [Sessions, EOS, Common User, and Lyra](../unreal-engine/ue58-sessions-eos-common-user-lyra.md), keeping identity, session metadata, address resolution, the UE gameplay connection, and external persistence as separate boundaries.
+5. Build a reproducible evidence lane with [Testing, Network Emulation, Debugging, and Profiling](../unreal-engine/ue58-network-testing-debugging-profiling.md) before drawing performance or correctness conclusions.
+6. Only after the generic replication path is understood, compare [Iris and Replication Graph](../unreal-engine/ue58-iris-and-replication-graph.md). Iris remains Experimental and opt-in in UE 5.8, and Iris and Replication Graph are alternative paths that cannot drive the same network driver.
+7. Finish with [Deployment, Operations, Replays, and Security](../unreal-engine/ue58-deployment-operations-replays-security.md) to place the engine process inside the wider fleet, observability, persistence, rollout, and incident-response system.
+
+For each guide, complete its verification exercise and carry the resulting evidence into the matching weekly note. A source trace or portable Mac lane remains useful intermediate evidence, but it does not fill an unexecuted packaged-server or external-platform gate.
 
 ### Week 18: Authoritative vertical slice (M6)
 
