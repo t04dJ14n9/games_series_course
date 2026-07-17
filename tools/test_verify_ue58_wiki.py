@@ -34,6 +34,19 @@ ARTICLES = [
     "ue58-network-testing-debugging-profiling.md",
     "ue58-deployment-operations-replays-security.md",
 ]
+HANDBOOK_SUBJECT = "UE 5.8 Dedicated-Server Handbook"
+ADDED_ARTICLES = [
+    "Build, Cook, Package, and Run",
+    "Authority, Replication, RPCs, Ownership, and Movement",
+    "Iris and Replication Graph",
+    "Sessions, EOS, Common User, and Lyra",
+    "Testing, Network Emulation, Debugging, and Profiling",
+    "Deployment, Operations, Replays, and Security",
+]
+CASCADE_UPDATES = [
+    "Backend to Game-Backend Learning Path",
+    "GAMES104 Game-Engine Study Guide",
+]
 
 
 def load_module():
@@ -181,10 +194,10 @@ class FixtureRepository:
             "# Knowledge Base Index\n\n| Article | Summary | Updated |\n|---|---|---|\n" + rows + "\n",
             encoding="utf-8",
         )
-        titles = [name[:-3].replace("-", " ").title() for name in ARTICLES]
-        updates = "\n".join(f"- Updated: {title}" for title in titles[1:])
+        additions = "\n".join(f"- Added: {title}" for title in ADDED_ARTICLES)
+        updates = "\n".join(f"- Updated: {title}" for title in CASCADE_UPDATES)
         (self.root / "wiki/log.md").write_text(
-            f"## [{DATE}] ingest | {titles[0]}\n- Added: {titles[0]}\n{updates}\n\n"
+            f"## [{DATE}] ingest | {HANDBOOK_SUBJECT}\n{additions}\n{updates}\n\n"
             f"## [{DATE}] lint | 0 issues found, 0 auto-fixed\n",
             encoding="utf-8",
         )
@@ -206,6 +219,16 @@ def mutate(name: str) -> Path:
         payload = json.loads(manifest.read_text(encoding="utf-8"))
         payload["records"][1]["canonical_url"] = payload["records"][0]["canonical_url"]
         manifest.write_text(json.dumps(payload), encoding="utf-8")
+    elif name == "missing_id":
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["records"][0]["id"] = None
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
+    elif name == "duplicate_id":
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["records"][1]["id"] = payload["records"][0]["id"]
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
     elif name == "remove_category":
         manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
         payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -216,6 +239,15 @@ def mutate(name: str) -> Path:
     elif name == "remove_article_raw_link":
         path = root / article_path(ARTICLES[0])
         path.write_text(path.read_text(encoding="utf-8").replace("../../raw/", "../../missing/"), encoding="utf-8")
+    elif name == "extra_article_raw_link":
+        path = root / article_path(ARTICLES[0])
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(
+                "```mermaid",
+                "- [Unexpected source](../../raw/unreal-engine/ue58-dedicated-server/fixture-1.md)\n\n```mermaid",
+            ),
+            encoding="utf-8",
+        )
     elif name == "wrong_consumer":
         path = root / "raw/unreal-engine/ue58-dedicated-server/fixture-0.md"
         path.write_text(path.read_text(encoding="utf-8").replace(ARTICLES[0], ARTICLES[1]), encoding="utf-8")
@@ -225,6 +257,23 @@ def mutate(name: str) -> Path:
     elif name == "secret":
         path = root / "raw/unreal-engine/ue58-dedicated-server/fixture-0.md"
         path.write_text(path.read_text(encoding="utf-8") + "\nclient_secret=do-not-publish\n/Users/example/private\n", encoding="utf-8")
+    elif name == "publication_manifest":
+        path = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload["fixture_note"] = "client_secret=do-not-publish"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+    elif name == "publication_index_windows_path":
+        path = root / "wiki/index.md"
+        path.write_text(path.read_text(encoding="utf-8") + "\nC:\\Users\\fixture\n", encoding="utf-8")
+    elif name == "publication_article_cache_path":
+        path = root / article_path(ARTICLES[0])
+        path.write_text(path.read_text(encoding="utf-8") + "\ntmp/ue58-docs\n", encoding="utf-8")
+    elif name == "wrong_log":
+        path = root / "wiki/log.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(ADDED_ARTICLES[0], "Wrong article"), encoding="utf-8")
+    elif name == "escape_root":
+        path = root / article_path(ARTICLES[0])
+        path.write_text(path.read_text(encoding="utf-8") + "\n[escape](../../../../outside.md)\n", encoding="utf-8")
     elif name == "remove_index":
         path = root / "wiki/index.md"
         path.write_text("\n".join(path.read_text(encoding="utf-8").splitlines()[:-1]) + "\n", encoding="utf-8")
@@ -249,6 +298,12 @@ class VerifierTests(unittest.TestCase):
     def test_duplicate_canonical_url_fails(self):
         self.assertHasIssue(mutate("duplicate_url"), "duplicate canonical_url")
 
+    def test_manifest_requires_nonempty_ids(self):
+        self.assertHasIssue(mutate("missing_id"), "invalid id")
+
+    def test_manifest_ids_must_be_unique(self):
+        self.assertHasIssue(mutate("duplicate_id"), "duplicate id")
+
     def test_missing_category_fails(self):
         self.assertHasIssue(mutate("remove_category"), "missing category")
 
@@ -258,6 +313,9 @@ class VerifierTests(unittest.TestCase):
     def test_unconsumed_raw_record_fails(self):
         self.assertHasIssue(mutate("remove_article_raw_link"), "not consumed")
 
+    def test_article_rejects_extra_existing_raw_link(self):
+        self.assertHasIssue(mutate("extra_article_raw_link"), "unexpected raw link")
+
     def test_manifest_and_article_consumers_must_match(self):
         self.assertHasIssue(mutate("wrong_consumer"), "consumer mismatch")
 
@@ -266,6 +324,17 @@ class VerifierTests(unittest.TestCase):
 
     def test_secret_and_absolute_home_path_fail(self):
         self.assertHasIssue(mutate("secret"), "forbidden publication content")
+
+    def test_publication_scan_covers_manifest_index_and_articles(self):
+        self.assertHasIssue(mutate("publication_manifest"), "forbidden publication content")
+        self.assertHasIssue(mutate("publication_index_windows_path"), "forbidden publication content")
+        self.assertHasIssue(mutate("publication_article_cache_path"), "forbidden publication content")
+
+    def test_log_requires_exact_handbook_entry(self):
+        self.assertHasIssue(mutate("wrong_log"), "missing exact Added log entry")
+
+    def test_relative_links_cannot_escape_repository_root(self):
+        self.assertHasIssue(mutate("escape_root"), "wiki link escapes repository root")
 
     def test_index_and_log_contracts_fail_when_missing(self):
         self.assertHasIssue(mutate("remove_index"), "missing index entry")

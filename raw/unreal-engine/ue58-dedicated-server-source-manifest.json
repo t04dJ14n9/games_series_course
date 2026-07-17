@@ -4,6 +4,7 @@
   "records": [
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/multiplayer-programming-quick-start-for-unreal-engine",
+      "id": "multiplayer-programming-quick-start-for-unreal-engine",
       "category": "Basics",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -31,6 +32,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-overview-for-unreal-engine",
+      "id": "networking-overview-for-unreal-engine",
       "category": "Basics",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -58,6 +60,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-build-tool-target-reference",
+      "id": "unreal-engine-build-tool-target-reference",
       "category": "Basics",
       "collected": "2026-07-17",
       "companion_provenance": [
@@ -92,6 +95,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/travelling-in-multiplayer-in-unreal-engine",
+      "id": "travelling-in-multiplayer-in-unreal-engine",
       "category": "Managing Sessions",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -118,6 +122,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-network-dormancy-in-unreal-engine",
+      "id": "actor-network-dormancy-in-unreal-engine",
       "category": "Network Multiplayer Programming",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -144,6 +149,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/replicate-actor-properties-in-unreal-engine",
+      "id": "replicate-actor-properties-in-unreal-engine",
       "category": "Network Multiplayer Programming",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -170,6 +176,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/replicating-actor-components-in-unreal-engine",
+      "id": "replicating-actor-components-in-unreal-engine",
       "category": "Network Multiplayer Programming",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -196,6 +203,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/replicating-uobjects-in-unreal-engine",
+      "id": "replicating-uobjects-in-unreal-engine",
       "category": "Network Multiplayer Programming",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -224,6 +232,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-online-beacons-in-unreal-engine",
+      "id": "using-online-beacons-in-unreal-engine",
       "category": "Network Multiplayer Programming",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -250,6 +259,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/components-of-iris-in-unreal-engine",
+      "id": "components-of-iris-in-unreal-engine",
       "category": "Iris Replication System",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -279,6 +289,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/glossary-of-iris-terms-in-unreal-engine",
+      "id": "glossary-of-iris-terms-in-unreal-engine",
       "category": "Iris Replication System",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -308,6 +319,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/introduction-to-iris-in-unreal-engine",
+      "id": "introduction-to-iris-in-unreal-engine",
       "category": "Iris Replication System",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -337,6 +349,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/migrate-to-iris-in-unreal-engine",
+      "id": "migrate-to-iris-in-unreal-engine",
       "category": "Iris Replication System",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -366,6 +379,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/replication-graph-in-unreal-engine",
+      "id": "replication-graph-in-unreal-engine",
       "category": "Replication Graph",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -392,6 +406,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-the-replay-system-in-unreal-engine",
+      "id": "using-the-replay-system-in-unreal-engine",
       "category": "Replay System",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -418,6 +433,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-steam-sockets-in-unreal-engine",
+      "id": "using-steam-sockets-in-unreal-engine",
       "category": "Deploying Multiplayer Games",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -445,6 +461,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/console-commands-for-network-debugging-in-unreal-engine",
+      "id": "console-commands-for-network-debugging-in-unreal-engine",
       "category": "Debugging and Optimization",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -473,6 +490,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/logging-for-networked-games-in-unreal-engine",
+      "id": "logging-for-networked-games-in-unreal-engine",
       "category": "Debugging and Optimization",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -499,6 +517,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/oodle-network",
+      "id": "oodle-network",
       "category": "Debugging and Optimization",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -525,6 +544,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/performance-and-bandwidth-tips-for-unreal-engine",
+      "id": "performance-and-bandwidth-tips-for-unreal-engine",
       "category": "Debugging and Optimization",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -551,6 +571,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/testing-and-debugging-networked-games-in-unreal-engine",
+      "id": "testing-and-debugging-networked-games-in-unreal-engine",
       "category": "Debugging and Optimization",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -577,6 +598,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/testing-multiplayer-in-unreal-engine",
+      "id": "testing-multiplayer-in-unreal-engine",
       "category": "Debugging and Optimization",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -603,6 +625,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-network-emulation-in-unreal-engine",
+      "id": "using-network-emulation-in-unreal-engine",
       "category": "Debugging and Optimization",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -629,6 +652,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-the-network-profiler-in-unreal-engine",
+      "id": "using-the-network-profiler-in-unreal-engine",
       "category": "Debugging and Optimization",
       "collected": "2026-07-17",
       "companion_provenance": [],
@@ -655,6 +679,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/command-line-arguments-in-unreal-engine",
+      "id": "command-line-arguments-in-unreal-engine",
       "category": "Tutorials and Examples",
       "collected": "2026-07-17",
       "companion_provenance": [
@@ -686,6 +711,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/lyra-sample-game-in-unreal-engine",
+      "id": "lyra-sample-game-in-unreal-engine",
       "category": "Tutorials and Examples",
       "collected": "2026-07-17",
       "companion_provenance": [
@@ -717,6 +743,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-dedicated-servers-in-unreal-engine",
+      "id": "setting-up-dedicated-servers-in-unreal-engine",
       "category": "Tutorials and Examples",
       "collected": "2026-07-17",
       "companion_provenance": [
@@ -748,6 +775,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/common-user-plugin-in-unreal-engine-for-lyra-sample-game",
+      "id": "common-user-plugin-in-unreal-engine-for-lyra-sample-game",
       "category": "",
       "collected": "2026-07-17",
       "companion_provenance": [
@@ -781,6 +809,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/downloading-source-code-in-unreal-engine",
+      "id": "downloading-source-code-in-unreal-engine",
       "category": "",
       "collected": "2026-07-17",
       "companion_provenance": [
@@ -812,6 +841,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-online-services-in-unreal-engine",
+      "id": "overview-of-online-services-in-unreal-engine",
       "category": "",
       "collected": "2026-07-17",
       "companion_provenance": [
@@ -845,6 +875,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/packaging-your-project",
+      "id": "packaging-your-project",
       "category": "",
       "collected": "2026-07-17",
       "companion_provenance": [
@@ -876,6 +907,7 @@
     },
     {
       "canonical_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/using-lyra-with-epic-online-services-in-unreal-engine",
+      "id": "using-lyra-with-epic-online-services-in-unreal-engine",
       "category": "",
       "collected": "2026-07-17",
       "companion_provenance": [

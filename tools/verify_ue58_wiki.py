@@ -47,7 +47,7 @@ FORBIDDEN_CONTENT = (
     "set-cookie",
     "/users/",
     "/home/",
-    r"c:\\users\\",
+    "c:\\users\\",
     "tmp/ue58-docs",
     "data:image",
 )
@@ -125,6 +125,30 @@ def _resolve(root: Path, source: Path, destination: str) -> Path | None:
     return candidate
 
 
+def _is_relative_destination(destination: str) -> bool:
+    value = destination.split("#", 1)[0].split("?", 1)[0]
+    return bool(value) and not value.startswith("#") and not re.match(r"^[a-z][a-z0-9+.-]*:", value, re.IGNORECASE)
+
+
+def _escapes_root(root: Path, source: Path, destination: str) -> bool:
+    if not _is_relative_destination(destination):
+        return False
+    candidate = (source.parent / destination.split("#", 1)[0].split("?", 1)[0]).resolve()
+    try:
+        candidate.relative_to(root.resolve())
+    except ValueError:
+        return True
+    return False
+
+
+def _escaped_link_issues(root: Path, source: Path, text: str, label: str) -> list[str]:
+    return [
+        f"{label} link escapes repository root: {source.relative_to(root).as_posix()} -> {destination}"
+        for destination in _link_destinations(text)
+        if _escapes_root(root, source, destination)
+    ]
+
+
 def _raw_links(root: Path, article_path: Path, text: str) -> set[str]:
     links: set[str] = set()
     for destination in _link_destinations(text):
@@ -159,7 +183,16 @@ def validate_manifest(root: Path) -> list[str]:
     records = _records(payload)
     if len(records) != len(records_value):
         issues.append("source manifest records must contain only objects")
-    for field in ("id", "canonical_url", "raw_path"):
+    ids: list[str] = []
+    for number, record in enumerate(records, start=1):
+        identifier = record.get("id")
+        if not isinstance(identifier, str) or not identifier.strip():
+            issues.append(f"manifest record {number} has invalid id")
+        else:
+            ids.append(identifier)
+    if len(ids) != len(set(ids)):
+        issues.append("duplicate id in source manifest")
+    for field in ("canonical_url", "raw_path"):
         values = [record[field] for record in records if isinstance(record.get(field), str) and record.get(field)]
         if values and len(values) != len(set(values)):
             issues.append(f"duplicate {field} in source manifest")
@@ -203,6 +236,7 @@ def validate_raw_records(root: Path) -> list[str]:
             issues.append(f"missing raw record: {label}")
             continue
         text = path.read_text(encoding="utf-8")
+        issues.extend(_escaped_link_issues(root, path, text, "raw record"))
         if record.get("raw_sha256") != _sha256(path):
             issues.append(f"raw_sha256 mismatch: {label}")
         title = re.search(r"^#\s+(.+?)\s*$", text, re.MULTILINE)
@@ -247,6 +281,7 @@ def _article_requirements(root: Path, article: str) -> tuple[list[str], set[str]
         return [f"missing wiki article: {article}"], set()
     text = path.read_text(encoding="utf-8")
     issues: list[str] = []
+    issues.extend(_escaped_link_issues(root, path, text, "wiki"))
     if len(re.findall(r"^# (?!#)", text, re.MULTILINE)) != 1:
         issues.append(f"wiki article must contain one H1: {article}")
     if f"Updated: {UPDATED}" not in text:
@@ -278,9 +313,11 @@ def _validate_index(root: Path) -> list[str]:
     path = root / "wiki/index.md"
     if not path.is_file():
         return ["missing index entry: wiki/index.md"]
+    text = path.read_text(encoding="utf-8")
+    issues = _escaped_link_issues(root, path, text, "index")
     rows: Counter[str] = Counter()
     dates: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in text.splitlines():
         match = re.match(r"^\|\s*\[[^]]+\]\(([^)]+)\)\s*\|.*\|\s*([^|]+)\|\s*$", line)
         if match:
             target = _resolve(root, path, match.group(1))
@@ -288,7 +325,6 @@ def _validate_index(root: Path) -> list[str]:
                 relative = target.relative_to(root.resolve()).as_posix()
                 rows[relative] += 1
                 dates[relative] = match.group(2).strip()
-    issues: list[str] = []
     for article in ARTICLES:
         if rows[article] == 0:
             issues.append(f"missing index entry: {article}")
@@ -304,17 +340,36 @@ def _validate_log(root: Path) -> list[str]:
     if not path.is_file():
         return ["missing ingest log entry: wiki/log.md"]
     text = path.read_text(encoding="utf-8")
-    entries = list(re.finditer(rf"^## \[{UPDATED}\] ingest \|.+$([\s\S]*?)(?=^## |\Z)", text, re.MULTILINE))
-    if not entries:
-        return ["missing ingest log entry for UE 5.8 handbook"]
-    entry = entries[-1]
-    actions = re.findall(r"^- (?:Added|Updated):", entry.group(1), re.MULTILINE)
-    if len(actions) < len(ARTICLES):
-        return ["missing ingest log entry updates for all seven articles"]
-    later = text[entry.end():]
-    if not re.search(rf"^## \[{UPDATED}\] lint \|", later, re.MULTILINE):
-        return ["missing lint log entry after UE 5.8 ingest"]
-    return []
+    issues = _escaped_link_issues(root, path, text, "log")
+    subject = "UE 5.8 Dedicated-Server Handbook"
+    added = (
+        "Build, Cook, Package, and Run",
+        "Authority, Replication, RPCs, Ownership, and Movement",
+        "Iris and Replication Graph",
+        "Sessions, EOS, Common User, and Lyra",
+        "Testing, Network Emulation, Debugging, and Profiling",
+        "Deployment, Operations, Replays, and Security",
+    )
+    updated = (
+        "Backend to Game-Backend Learning Path",
+        "GAMES104 Game-Engine Study Guide",
+    )
+    header = f"## [{UPDATED}] ingest | {subject}"
+    start = text.find(header)
+    if start < 0:
+        return issues + ["missing ingest log entry for UE 5.8 handbook"]
+    end = text.find("\n## ", start + len(header))
+    entry = text[start:] if end < 0 else text[start:end]
+    for title in added:
+        if f"- Added: {title}" not in entry:
+            issues.append(f"missing exact Added log entry: {title}")
+    for title in updated:
+        if f"- Updated: {title}" not in entry:
+            issues.append(f"missing exact Updated log entry: {title}")
+    later = text[start + len(entry):]
+    if f"## [{UPDATED}] lint | 0 issues found, 0 auto-fixed" not in later:
+        issues.append(f"missing exact lint log entry after {subject}")
+    return issues
 
 
 def validate_wiki(root: Path) -> list[str]:
@@ -329,26 +384,43 @@ def validate_wiki(root: Path) -> list[str]:
         missing_articles = missing_articles or not (root / article).is_file()
     payload, manifest_issues = _manifest(root)
     if payload is not None and not missing_articles:
+        expected_by_article = {article: set() for article in ARTICLES}
         for record in _records(payload):
             if record.get("status") != "ingested" or not isinstance(record.get("raw_path"), str):
                 continue
             raw_path = record["raw_path"]
             consumers = record.get("wiki_consumers") if isinstance(record.get("wiki_consumers"), list) else []
+            for consumer in consumers:
+                if consumer in expected_by_article:
+                    expected_by_article[consumer].add(raw_path)
             actual = {article for article, links in article_raw_links.items() if raw_path in links}
             expected = set(consumers)
             if not actual:
                 issues.append(f"raw record not consumed by a wiki article: {raw_path}")
             if actual != expected:
                 issues.append(f"consumer mismatch: {raw_path}")
+        for article, expected in expected_by_article.items():
+            actual = article_raw_links[article]
+            for raw_path in sorted(expected - actual):
+                issues.append(f"missing raw link in article: {article} -> {raw_path}")
+            for raw_path in sorted(actual - expected):
+                issues.append(f"unexpected raw link in article: {article} -> {raw_path}")
     issues.extend(_validate_index(root))
     issues.extend(_validate_log(root))
     return issues
 
 
 def _files_for_publication_scan(root: Path) -> Iterable[Path]:
-    for directory in (root / RAW_DIRECTORY, root / WIKI_DIRECTORY):
-        if directory.is_dir():
-            yield from (item for item in directory.rglob("*") if item.is_file())
+    candidates = [root / MANIFEST_PATH, root / "wiki/index.md", root / "wiki/log.md"]
+    candidates.extend(root / article for article in ARTICLES)
+    raw_directory = root / RAW_DIRECTORY
+    if raw_directory.is_dir():
+        candidates.extend(item for item in raw_directory.rglob("*") if item.is_file())
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate.is_file() and candidate not in seen:
+            seen.add(candidate)
+            yield candidate
 
 
 def validate_publication_boundary(root: Path) -> list[str]:
