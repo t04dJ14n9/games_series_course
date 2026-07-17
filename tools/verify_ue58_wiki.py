@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""Deterministically validate the UE 5.8 dedicated-server source-to-wiki graph."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import sys
+from typing import Iterable
+from urllib.parse import urlparse
+
+
+MANIFEST_PATH = Path("raw/unreal-engine/ue58-dedicated-server-source-manifest.json")
+RAW_DIRECTORY = Path("raw/unreal-engine/ue58-dedicated-server")
+WIKI_DIRECTORY = Path("wiki/unreal-engine")
+UPDATED = "2026-07-17"
+REQUIRED_CATEGORIES = (
+    "Basics",
+    "Managing Sessions",
+    "Network Multiplayer Programming",
+    "Iris Replication System",
+    "Replication Graph",
+    "Replay System",
+    "Deploying Multiplayer Games",
+    "Debugging and Optimization",
+    "Tutorials and Examples",
+)
+ARTICLES = (
+    "wiki/unreal-engine/ue58-dedicated-server-handbook.md",
+    "wiki/unreal-engine/ue58-authority-replication-rpcs.md",
+    "wiki/unreal-engine/ue58-iris-and-replication-graph.md",
+    "wiki/unreal-engine/ue58-sessions-eos-common-user-lyra.md",
+    "wiki/unreal-engine/ue58-build-cook-package-run.md",
+    "wiki/unreal-engine/ue58-network-testing-debugging-profiling.md",
+    "wiki/unreal-engine/ue58-deployment-operations-replays-security.md",
+)
+ALLOWED_SCOPE_REASONS = {"taxonomy", "required_prerequisite", "explicit_companion"}
+ALLOWED_STATUSES = {"ingested", "excluded", "unavailable", "version_mismatch"}
+FORBIDDEN_CONTENT = (
+    "client_secret",
+    "access_token",
+    "authorization: bearer",
+    "set-cookie",
+    "/users/",
+    "/home/",
+    r"c:\\users\\",
+    "tmp/ue58-docs",
+    "data:image",
+)
+MARKDOWN_LINK = re.compile(r"(?<!\!)\[[^\]]*\]\(([^)]+)\)")
+URL = re.compile(r"https?://[^\s<>)\]]+")
+
+
+def _read_json(path: Path) -> tuple[dict[str, object] | None, list[str]]:
+    if not path.is_file():
+        return None, [f"missing source manifest: {MANIFEST_PATH}"]
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return None, [f"invalid source manifest: {exc}"]
+    if not isinstance(payload, dict):
+        return None, ["source manifest root must be an object"]
+    return payload, []
+
+
+def _manifest(root: Path) -> tuple[dict[str, object] | None, list[str]]:
+    return _read_json(root / MANIFEST_PATH)
+
+
+def _records(payload: dict[str, object]) -> list[dict[str, object]]:
+    records = payload.get("records")
+    return [record for record in records if isinstance(record, dict)] if isinstance(records, list) else []
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _is_epic_documentation_url(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    parsed = urlparse(value)
+    return parsed.scheme == "https" and parsed.netloc == "dev.epicgames.com" and parsed.path.startswith("/documentation/")
+
+
+def _safe_relative(value: object) -> bool:
+    if not isinstance(value, str) or not value:
+        return False
+    path = PurePosixPath(value)
+    return not path.is_absolute() and ".." not in path.parts
+
+
+def _metadata(text: str) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for line in text.splitlines():
+        match = re.match(r"^> ([A-Za-z ]+):\s*(.*)$", line)
+        if match:
+            result[match.group(1).casefold()] = match.group(2).strip()
+    return result
+
+
+def _link_destinations(text: str) -> list[str]:
+    result = []
+    for match in MARKDOWN_LINK.finditer(text):
+        destination = match.group(1).strip()
+        if destination.startswith("<") and destination.endswith(">"):
+            destination = destination[1:-1]
+        result.append(destination.split(maxsplit=1)[0])
+    return result
+
+
+def _resolve(root: Path, source: Path, destination: str) -> Path | None:
+    destination = destination.split("#", 1)[0].split("?", 1)[0]
+    if not destination or destination.startswith(("http://", "https://", "mailto:", "#")):
+        return None
+    candidate = (source.parent / destination).resolve()
+    try:
+        candidate.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return candidate
+
+
+def _raw_links(root: Path, article_path: Path, text: str) -> set[str]:
+    links: set[str] = set()
+    for destination in _link_destinations(text):
+        target = _resolve(root, article_path, destination)
+        if target is not None:
+            try:
+                relative = target.relative_to(root.resolve()).as_posix()
+            except ValueError:
+                continue
+            if relative.startswith(f"{RAW_DIRECTORY.as_posix()}/"):
+                links.add(relative)
+    return links
+
+
+def validate_manifest(root: Path) -> list[str]:
+    """Validate the immutable manifest shape and its declared source boundary."""
+    payload, issues = _manifest(root)
+    if payload is None:
+        return issues
+    if payload.get("schema_version") != 1:
+        issues.append("source manifest schema_version must be 1")
+    if payload.get("ue_version") != "5.8":
+        issues.append("source manifest ue_version must be 5.8")
+    if payload.get("collected") != UPDATED:
+        issues.append(f"source manifest collected date must be {UPDATED}")
+    categories = payload.get("required_categories")
+    if categories != list(REQUIRED_CATEGORIES):
+        issues.append("source manifest required_categories must match the nine-category UE taxonomy")
+    records_value = payload.get("records")
+    if not isinstance(records_value, list):
+        return issues + ["source manifest records must be a list"]
+    records = _records(payload)
+    if len(records) != len(records_value):
+        issues.append("source manifest records must contain only objects")
+    for field in ("id", "canonical_url", "raw_path"):
+        values = [record[field] for record in records if isinstance(record.get(field), str) and record.get(field)]
+        if values and len(values) != len(set(values)):
+            issues.append(f"duplicate {field} in source manifest")
+    actual_categories = {record.get("category") for record in records if record.get("status") == "ingested"}
+    for category in REQUIRED_CATEGORIES:
+        if category not in actual_categories:
+            issues.append(f"missing category: {category}")
+    for number, record in enumerate(records, start=1):
+        label = f"manifest record {number}"
+        if not _is_epic_documentation_url(record.get("canonical_url")):
+            issues.append(f"{label} has non-Epic canonical_url")
+        if record.get("scope_reason") not in ALLOWED_SCOPE_REASONS:
+            issues.append(f"{label} has invalid scope_reason")
+        status = record.get("status")
+        if status not in ALLOWED_STATUSES:
+            issues.append(f"{label} has invalid status")
+        if status == "ingested":
+            if not _safe_relative(record.get("raw_path")):
+                issues.append(f"{label} has invalid raw_path")
+            if not re.fullmatch(r"[0-9a-f]{64}", str(record.get("raw_sha256", ""))):
+                issues.append(f"{label} has invalid raw_sha256")
+            if not isinstance(record.get("version_evidence"), str) or not record["version_evidence"].strip():
+                issues.append(f"{label} has empty version evidence")
+    return issues
+
+
+def validate_raw_records(root: Path) -> list[str]:
+    """Validate raw records, hashes, source metadata, and reciprocal consumers."""
+    payload, issues = _manifest(root)
+    if payload is None:
+        return issues
+    for record in _records(payload):
+        if record.get("status") != "ingested":
+            continue
+        raw_path = record.get("raw_path")
+        if not _safe_relative(raw_path):
+            continue
+        path = root / str(raw_path)
+        label = str(raw_path)
+        if not path.is_file():
+            issues.append(f"missing raw record: {label}")
+            continue
+        text = path.read_text(encoding="utf-8")
+        if record.get("raw_sha256") != _sha256(path):
+            issues.append(f"raw_sha256 mismatch: {label}")
+        title = re.search(r"^#\s+(.+?)\s*$", text, re.MULTILINE)
+        if not title or title.group(1) != record.get("title"):
+            issues.append(f"raw metadata mismatch (title): {label}")
+        metadata = _metadata(text)
+        expected = {
+            "source": record.get("canonical_url"),
+            "unreal engine": record.get("ue_version"),
+        }
+        for field, value in expected.items():
+            if metadata.get(field) != value:
+                issues.append(f"raw metadata mismatch ({field}): {label}")
+        category = record.get("category")
+        expected_category = category
+        if record.get("scope_reason") == "required_prerequisite":
+            topic = record.get("companion_topic")
+            if isinstance(topic, str) and topic:
+                expected_category = f"Prerequisite: {topic}"
+        if expected_category and metadata.get("category") != expected_category:
+            issues.append(f"raw metadata mismatch (category): {label}")
+        if metadata.get("scope") != record.get("scope_reason"):
+            issues.append(f"raw metadata mismatch (scope): {label}")
+        raw_consumers = {
+            target.relative_to(root.resolve()).as_posix()
+            for destination in _link_destinations(metadata.get("consumed by", ""))
+            if (target := _resolve(root, path, destination)) is not None
+        }
+        expected_consumers = set(record.get("wiki_consumers", [])) if isinstance(record.get("wiki_consumers"), list) else set()
+        if raw_consumers != expected_consumers:
+            issues.append(f"consumer mismatch: {label}")
+        for url in URL.findall(text):
+            if not _is_epic_documentation_url(url.rstrip(".,;")):
+                issues.append(f"non-Epic external URL in raw record: {label}")
+                break
+    return issues
+
+
+def _article_requirements(root: Path, article: str) -> tuple[list[str], set[str]]:
+    path = root / article
+    if not path.is_file():
+        return [f"missing wiki article: {article}"], set()
+    text = path.read_text(encoding="utf-8")
+    issues: list[str] = []
+    if len(re.findall(r"^# (?!#)", text, re.MULTILINE)) != 1:
+        issues.append(f"wiki article must contain one H1: {article}")
+    if f"Updated: {UPDATED}" not in text:
+        issues.append(f"wiki article missing Updated: {UPDATED}: {article}")
+    for heading in ("Sources", "Raw", "Backend lens", "Lyra trace", "Verification exercise"):
+        if not re.search(rf"^##+\s+{re.escape(heading)}\s*$", text, re.IGNORECASE | re.MULTILINE):
+            issues.append(f"wiki article missing {heading} heading: {article}")
+    if "```mermaid" not in text:
+        issues.append(f"wiki article missing Mermaid diagram: {article}")
+    see_also = re.search(r"^##+\s+See Also\s*$([\s\S]*?)(?=^##|\Z)", text, re.IGNORECASE | re.MULTILINE)
+    valid_see_also = 0
+    if see_also:
+        for destination in _link_destinations(see_also.group(1)):
+            target = _resolve(root, path, destination)
+            if target is not None and target.is_file() and target.suffix == ".md":
+                valid_see_also += 1
+    if valid_see_also < 2:
+        issues.append(f"wiki article requires two valid See Also links: {article}")
+    for destination in _link_destinations(text):
+        target = _resolve(root, path, destination)
+        if target is None:
+            continue
+        if not target.is_file():
+            issues.append(f"broken wiki link: {article} -> {destination}")
+    return issues, _raw_links(root, path, text)
+
+
+def _validate_index(root: Path) -> list[str]:
+    path = root / "wiki/index.md"
+    if not path.is_file():
+        return ["missing index entry: wiki/index.md"]
+    rows: Counter[str] = Counter()
+    dates: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^\|\s*\[[^]]+\]\(([^)]+)\)\s*\|.*\|\s*([^|]+)\|\s*$", line)
+        if match:
+            target = _resolve(root, path, match.group(1))
+            if target is not None:
+                relative = target.relative_to(root.resolve()).as_posix()
+                rows[relative] += 1
+                dates[relative] = match.group(2).strip()
+    issues: list[str] = []
+    for article in ARTICLES:
+        if rows[article] == 0:
+            issues.append(f"missing index entry: {article}")
+        elif rows[article] > 1:
+            issues.append(f"duplicate index entry: {article}")
+        elif dates[article] != UPDATED:
+            issues.append(f"index entry date must be {UPDATED}: {article}")
+    return issues
+
+
+def _validate_log(root: Path) -> list[str]:
+    path = root / "wiki/log.md"
+    if not path.is_file():
+        return ["missing ingest log entry: wiki/log.md"]
+    text = path.read_text(encoding="utf-8")
+    entries = list(re.finditer(rf"^## \[{UPDATED}\] ingest \|.+$([\s\S]*?)(?=^## |\Z)", text, re.MULTILINE))
+    if not entries:
+        return ["missing ingest log entry for UE 5.8 handbook"]
+    entry = entries[-1]
+    actions = re.findall(r"^- (?:Added|Updated):", entry.group(1), re.MULTILINE)
+    if len(actions) < len(ARTICLES):
+        return ["missing ingest log entry updates for all seven articles"]
+    later = text[entry.end():]
+    if not re.search(rf"^## \[{UPDATED}\] lint \|", later, re.MULTILINE):
+        return ["missing lint log entry after UE 5.8 ingest"]
+    return []
+
+
+def validate_wiki(root: Path) -> list[str]:
+    """Validate article structure, the raw-consumption graph, index, and log."""
+    issues: list[str] = []
+    article_raw_links: dict[str, set[str]] = {}
+    missing_articles = False
+    for article in ARTICLES:
+        article_issues, raw_links = _article_requirements(root, article)
+        issues.extend(article_issues)
+        article_raw_links[article] = raw_links
+        missing_articles = missing_articles or not (root / article).is_file()
+    payload, manifest_issues = _manifest(root)
+    if payload is not None and not missing_articles:
+        for record in _records(payload):
+            if record.get("status") != "ingested" or not isinstance(record.get("raw_path"), str):
+                continue
+            raw_path = record["raw_path"]
+            consumers = record.get("wiki_consumers") if isinstance(record.get("wiki_consumers"), list) else []
+            actual = {article for article, links in article_raw_links.items() if raw_path in links}
+            expected = set(consumers)
+            if not actual:
+                issues.append(f"raw record not consumed by a wiki article: {raw_path}")
+            if actual != expected:
+                issues.append(f"consumer mismatch: {raw_path}")
+    issues.extend(_validate_index(root))
+    issues.extend(_validate_log(root))
+    return issues
+
+
+def _files_for_publication_scan(root: Path) -> Iterable[Path]:
+    for directory in (root / RAW_DIRECTORY, root / WIKI_DIRECTORY):
+        if directory.is_dir():
+            yield from (item for item in directory.rglob("*") if item.is_file())
+
+
+def validate_publication_boundary(root: Path) -> list[str]:
+    """Reject credentials, local paths, data images, assets, and external raw URLs."""
+    issues: list[str] = []
+    raw_root = root / "raw/unreal-engine"
+    if raw_root.is_dir():
+        for path in raw_root.rglob("*"):
+            if path.is_file() and path.suffix.casefold() in {".html", ".css", ".js", ".png", ".jpg", ".webp"}:
+                issues.append(f"forbidden committed raw asset: {path.relative_to(root).as_posix()}")
+    for path in _files_for_publication_scan(root):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        lowered = text.casefold()
+        if any(token in lowered for token in FORBIDDEN_CONTENT):
+            issues.append(f"forbidden publication content: {path.relative_to(root).as_posix()}")
+    return issues
+
+
+def validate(root: Path) -> list[str]:
+    """Return stable, human-readable contract failures for ``root``."""
+    return sorted(set(
+        validate_manifest(root)
+        + validate_raw_records(root)
+        + validate_wiki(root)
+        + validate_publication_boundary(root)
+    ))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("."))
+    args = parser.parse_args(argv)
+    issues = validate(args.root)
+    if issues:
+        print("UE 5.8 dedicated-server wiki: FAIL")
+        for issue in issues:
+            print(f"- {issue}")
+        return 1
+    payload, _ = _manifest(args.root)
+    assert payload is not None
+    print(
+        "UE 5.8 dedicated-server wiki: PASS "
+        f"({len(_records(payload))} ingested sources, 9 categories, 7 articles)"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,272 @@
+"""Fixture contracts for the UE 5.8 dedicated-server wiki verifier."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+
+MODULE_PATH = Path(__file__).with_name("verify_ue58_wiki.py")
+DATE = "2026-07-17"
+CATEGORIES = [
+    "Basics",
+    "Managing Sessions",
+    "Network Multiplayer Programming",
+    "Iris Replication System",
+    "Replication Graph",
+    "Replay System",
+    "Deploying Multiplayer Games",
+    "Debugging and Optimization",
+    "Tutorials and Examples",
+]
+ARTICLES = [
+    "ue58-dedicated-server-handbook.md",
+    "ue58-authority-replication-rpcs.md",
+    "ue58-iris-and-replication-graph.md",
+    "ue58-sessions-eos-common-user-lyra.md",
+    "ue58-build-cook-package-run.md",
+    "ue58-network-testing-debugging-profiling.md",
+    "ue58-deployment-operations-replays-security.md",
+]
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("verify_ue58_wiki", MODULE_PATH)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+MODULE = load_module()
+
+
+def sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def article_path(name: str) -> str:
+    return f"wiki/unreal-engine/{name}"
+
+
+def raw_text(title: str, category: str, consumer: str, source: str) -> str:
+    return "\n".join((
+        f"# {title}",
+        "",
+        f"> Source: {source}",
+        f"> Collected: {DATE}",
+        "> Published: Unknown",
+        "> Unreal Engine: 5.8",
+        f"> Category: {category}",
+        "> Scope: taxonomy",
+        f"> Consumed by: [Fixture]({consumer})",
+        "",
+        "## Version Evidence",
+        "fixture title confirms Unreal Engine 5.8",
+        "",
+    ))
+
+
+def wiki_text(name: str, raw_paths: list[str]) -> str:
+    peers = [other for other in ARTICLES if other != name][:2]
+    see_also = "\n".join(f"- [{peer[:-3]}]({peer})" for peer in peers)
+    raw_links = "\n".join(f"- [Archived source](../../{raw_path})" for raw_path in raw_paths)
+    return f"""# {name[:-3].replace('-', ' ').title()}
+
+Updated: {DATE}
+
+## Sources
+
+- [Epic documentation](https://dev.epicgames.com/documentation/en-us/unreal-engine/fixture)
+
+## Raw
+
+{raw_links}
+
+```mermaid
+flowchart LR
+  Client --> Server
+```
+
+## Backend lens
+
+Fixture explanation.
+
+## Lyra trace
+
+Fixture trace.
+
+## Verification exercise
+
+Fixture check.
+
+## See Also
+
+{see_also}
+"""
+
+
+class FixtureRepository:
+    def __init__(self) -> None:
+        self._temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self._temporary.name)
+        self._build()
+
+    def __enter__(self) -> Path:
+        return self.root
+
+    def __exit__(self, *_args: object) -> None:
+        self._temporary.cleanup()
+
+    def _build(self) -> None:
+        records = []
+        for index, category in enumerate(CATEGORIES):
+            article = article_path(ARTICLES[index % len(ARTICLES)])
+            raw_path = f"raw/unreal-engine/ue58-dedicated-server/fixture-{index}.md"
+            source = f"https://dev.epicgames.com/documentation/en-us/unreal-engine/fixture-{index}"
+            text = raw_text(f"Fixture {index}", category, f"../../../{article}", source)
+            target = self.root / raw_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+            records.append({
+                "id": f"fixture-{index}",
+                "canonical_url": source,
+                "category": category,
+                "collected": DATE,
+                "raw_path": raw_path,
+                "raw_sha256": sha256(text),
+                "scope_reason": "taxonomy",
+                "status": "ingested",
+                "title": f"Fixture {index}",
+                "ue_version": "5.8",
+                "version_evidence": "fixture title confirms Unreal Engine 5.8",
+                "wiki_consumers": [article],
+            })
+        manifest = {
+            "schema_version": 1,
+            "collection": "UE 5.8 dedicated server documentation",
+            "ue_version": "5.8",
+            "collected": DATE,
+            "seed_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine",
+            "required_categories": CATEGORIES,
+            "summary": {"records": len(records), "rendered": len(records), "status_counts": {"ingested": len(records)}},
+            "records": records,
+        }
+        manifest_path = self.root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+        by_article = {article_path(name): [] for name in ARTICLES}
+        for record in records:
+            by_article[record["wiki_consumers"][0]].append(record["raw_path"])
+        for article, raw_paths in by_article.items():
+            assert raw_paths
+            target = self.root / article
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(wiki_text(target.name, raw_paths), encoding="utf-8")
+
+        rows = "\n".join(
+            f"| [{name[:-3]}](unreal-engine/{name}) | Fixture article | {DATE} |"
+            for name in ARTICLES
+        )
+        (self.root / "wiki/index.md").parent.mkdir(parents=True, exist_ok=True)
+        (self.root / "wiki/index.md").write_text(
+            "# Knowledge Base Index\n\n| Article | Summary | Updated |\n|---|---|---|\n" + rows + "\n",
+            encoding="utf-8",
+        )
+        titles = [name[:-3].replace("-", " ").title() for name in ARTICLES]
+        updates = "\n".join(f"- Updated: {title}" for title in titles[1:])
+        (self.root / "wiki/log.md").write_text(
+            f"## [{DATE}] ingest | {titles[0]}\n- Added: {titles[0]}\n{updates}\n\n"
+            f"## [{DATE}] lint | 0 issues found, 0 auto-fixed\n",
+            encoding="utf-8",
+        )
+
+
+def fixture_repository() -> FixtureRepository:
+    return FixtureRepository()
+
+
+def mutate(name: str) -> Path:
+    fixture = FixtureRepository()
+    temporary = tempfile.mkdtemp()
+    root = Path(temporary) / "repository"
+    shutil.copytree(fixture.root, root)
+    fixture._temporary.cleanup()
+    # The registered cleanup is deliberately owned by the test case below.
+    if name == "duplicate_url":
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["records"][1]["canonical_url"] = payload["records"][0]["canonical_url"]
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
+    elif name == "remove_category":
+        manifest = root / "raw/unreal-engine/ue58-dedicated-server-source-manifest.json"
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        payload["records"] = [r for r in payload["records"] if r["category"] != CATEGORIES[-1]]
+        manifest.write_text(json.dumps(payload), encoding="utf-8")
+    elif name == "delete_raw":
+        (root / "raw/unreal-engine/ue58-dedicated-server/fixture-0.md").unlink()
+    elif name == "remove_article_raw_link":
+        path = root / article_path(ARTICLES[0])
+        path.write_text(path.read_text(encoding="utf-8").replace("../../raw/", "../../missing/"), encoding="utf-8")
+    elif name == "wrong_consumer":
+        path = root / "raw/unreal-engine/ue58-dedicated-server/fixture-0.md"
+        path.write_text(path.read_text(encoding="utf-8").replace(ARTICLES[0], ARTICLES[1]), encoding="utf-8")
+    elif name == "broken_link":
+        path = root / article_path(ARTICLES[0])
+        path.write_text(path.read_text(encoding="utf-8") + "\n[broken](does-not-exist.md)\n", encoding="utf-8")
+    elif name == "secret":
+        path = root / "raw/unreal-engine/ue58-dedicated-server/fixture-0.md"
+        path.write_text(path.read_text(encoding="utf-8") + "\nclient_secret=do-not-publish\n/Users/example/private\n", encoding="utf-8")
+    elif name == "remove_index":
+        path = root / "wiki/index.md"
+        path.write_text("\n".join(path.read_text(encoding="utf-8").splitlines()[:-1]) + "\n", encoding="utf-8")
+    elif name == "remove_log":
+        path = root / "wiki/log.md"
+        path.unlink()
+    else:
+        raise ValueError(name)
+    return root
+
+
+class VerifierTests(unittest.TestCase):
+    def assertHasIssue(self, root: Path, fragment: str) -> None:
+        self.addCleanup(shutil.rmtree, root.parent)
+        issues = MODULE.validate(root)
+        self.assertTrue(any(fragment in issue for issue in issues), f"{fragment!r} not found in {issues!r}")
+
+    def test_complete_fixture_passes(self):
+        with fixture_repository() as root:
+            self.assertEqual(MODULE.validate(root), [])
+
+    def test_duplicate_canonical_url_fails(self):
+        self.assertHasIssue(mutate("duplicate_url"), "duplicate canonical_url")
+
+    def test_missing_category_fails(self):
+        self.assertHasIssue(mutate("remove_category"), "missing category")
+
+    def test_missing_raw_record_fails(self):
+        self.assertHasIssue(mutate("delete_raw"), "missing raw record")
+
+    def test_unconsumed_raw_record_fails(self):
+        self.assertHasIssue(mutate("remove_article_raw_link"), "not consumed")
+
+    def test_manifest_and_article_consumers_must_match(self):
+        self.assertHasIssue(mutate("wrong_consumer"), "consumer mismatch")
+
+    def test_broken_internal_link_fails(self):
+        self.assertHasIssue(mutate("broken_link"), "broken wiki link")
+
+    def test_secret_and_absolute_home_path_fail(self):
+        self.assertHasIssue(mutate("secret"), "forbidden publication content")
+
+    def test_index_and_log_contracts_fail_when_missing(self):
+        self.assertHasIssue(mutate("remove_index"), "missing index entry")
+        self.assertHasIssue(mutate("remove_log"), "missing ingest log entry")
