@@ -846,6 +846,18 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(page.code_blocks, ())
         self.assertEqual(page.content_sha256, clean.content_sha256)
 
+    def test_excludes_marker_chrome_on_any_element_type(self):
+        page = MODULE.extract_page(
+            "<title>Example | Unreal Engine 5.8 Documentation</title><main>"
+            "<section id='locale-picker'><h2>Locale</h2><p>Hidden locale text.</p></section>"
+            "<dialog data-testid='feedback-modal'><h2>Feedback</h2><pre>hidden-feedback</pre></dialog>"
+            "<epic-chrome class='cookie-banner'><h2>Cookies</h2><p>Hidden cookie text.</p></epic-chrome>"
+            "<h1>Example</h1><p>Retained article text.</p></main>", DEDICATED_SERVER_URL,
+        )
+        self.assertEqual(page.headings, ("Example",))
+        self.assertEqual(page.paragraphs, ("Retained article text.",))
+        self.assertEqual(page.code_blocks, ())
+
     def test_uses_only_visible_time_for_published_date(self):
         page = MODULE.extract_page(
             "<title>Example | Unreal Engine 5.8 Documentation</title>"
@@ -879,7 +891,18 @@ class ExtractionTests(unittest.TestCase):
         )
         self.assertEqual(
             page.warning_facts,
-            ("platform: windows", "opt-in", "compatibility", "Experimental", "Use caution when shipping"),
+            ("platform: windows: only", "opt-in", "compatibility", "Experimental", "Use caution when shipping"),
+        )
+
+    def test_retains_platform_warning_polarity_and_qualifiers(self):
+        page = MODULE.extract_page(
+            "<title>Warnings | Unreal Engine 5.8 Documentation</title><main><h1>Warnings</h1>"
+            "<p>Linux is not supported.</p><p>Runs on Windows.</p>"
+            "<p>Android is supported only when a compatible SDK is installed.</p></main>", DEDICATED_SERVER_URL,
+        )
+        self.assertEqual(
+            page.warning_facts,
+            ("platform: linux: unsupported", "platform: windows: runs-on", "platform: android: conditional"),
         )
 
 
@@ -888,7 +911,7 @@ class CurationSafetyTests(unittest.TestCase):
         page = MODULE.ExtractedPage(
             DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Warnings | Unreal Engine 5.8 Documentation",
             "5.8", "fixture", "", ("Warnings", "Build"), (), (), (), ("Experimental",), "fixture",
-            ("platform: windows", "opt-in", "compatibility", "Experimental"),
+            ("platform: windows: supported", "opt-in", "compatibility", "Experimental"),
         )
         for constraints in (
             ("Windows is supported.",),
@@ -906,13 +929,28 @@ class CurationSafetyTests(unittest.TestCase):
         page = MODULE.ExtractedPage(
             DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Warnings | Unreal Engine 5.8 Documentation",
             "5.8", "fixture", "", ("Warnings", "Build"), (), (), (), ("Experimental",), "fixture",
-            ("platform: windows", "opt-in", "compatibility", "Experimental"),
+            ("platform: windows: only", "opt-in", "compatibility", "Experimental"),
         )
         curation = MODULE.CurationRecord(
             DEDICATED_SERVER_URL, (MODULE.CuratedSection("Build", ("Apply the reviewed deployment policy.",)),), (),
-            ("Use the supported Windows platform.", "This workflow is opt-in.", "Use compatible client and server builds.", "Treat it as experimental."), (),
+            ("Windows is the only supported platform.", "This workflow is opt-in.", "Use compatible client and server builds.", "Treat it as experimental."), (),
         )
-        self.assertIn("supported Windows", MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17"))
+        self.assertIn("only supported", MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17"))
+
+    def test_rejects_platform_polarity_reversal_and_missing_qualifier(self):
+        page = MODULE.ExtractedPage(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Warnings | Unreal Engine 5.8 Documentation",
+            "5.8", "fixture", "", ("Warnings", "Build"), (), (), (), (), "fixture",
+            ("platform: linux: unsupported", "platform: windows: runs-on"),
+        )
+        for constraints in (("Linux is supported.", "Runs on Windows."), ("Linux is not supported.", "Windows is supported.")):
+            with self.subTest(constraints=constraints):
+                curation = MODULE.CurationRecord(
+                    DEDICATED_SERVER_URL, (MODULE.CuratedSection("Build", ("Apply the reviewed deployment policy.",)),),
+                    (), constraints, (),
+                )
+                with self.assertRaisesRegex(ValueError, "constraints (?:must preserve|contradict)"):
+                    MODULE.render_raw_record(accepted_row(), page, curation, "2026-07-17")
 
     def test_rejects_unsafe_or_empty_command_fences(self):
         page = MODULE.ExtractedPage(

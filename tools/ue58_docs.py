@@ -15,7 +15,6 @@ _LEGACY_DOCUMENTATION_PREFIX = "/documentation/unreal-engine/"
 _HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _BLOCKED_TAGS = frozenset({"nav", "footer", "button"})
 _NON_RENDERED_TAGS = frozenset({"script", "style", "template"})
-_CHROME_CONTAINERS = frozenset({"aside", "div"})
 _CHROME_MARKERS = frozenset({"account", "cookie", "consent", "feedback", "locale", "navigation"})
 _FEATURE_LABELS = {
     "experimental": "Experimental",
@@ -171,7 +170,22 @@ def _validate_curation(row: object, page: ExtractedPage, curation: CurationRecor
 def _covers_warning(warning: str, constraint: str) -> bool:
     text = constraint.casefold()
     if warning.startswith("platform: "):
-        return warning.partition(": ")[2] in text
+        parts = warning.split(": ", 2)
+        platform = parts[1]
+        qualifier = parts[2] if len(parts) == 3 else ""
+        if platform not in text or _contradicts_warning(warning, constraint):
+            return False
+        if qualifier == "unsupported":
+            return "unsupported" in text or "not supported" in text
+        if qualifier == "supported":
+            return "supported" in text
+        if qualifier == "only":
+            return "only" in text and "supported" in text
+        if qualifier == "conditional":
+            return bool(re.search(r"\b(?:when|if|conditional)\b", text))
+        if qualifier == "runs-on":
+            return bool(re.search(rf"\b(?:runs?|run)\s+on\s+{re.escape(platform)}\b", text))
+        return True
     if warning == "opt-in":
         return "opt-in" in text or "opt in" in text
     if warning == "compatibility":
@@ -184,11 +198,22 @@ def _covers_warning(warning: str, constraint: str) -> bool:
 def _contradicts_warning(warning: str, constraint: str) -> bool:
     text = constraint.casefold()
     if warning.startswith("platform: "):
-        platform = re.escape(warning.partition(": ")[2])
-        return bool(re.search(
-            rf"(?:not|without)\s+{platform}\b|{platform}\s+(?:is\s+)?(?:not\s+)?(?:unsupported|incompatible)",
-            text,
-        ))
+        parts = warning.split(": ", 2)
+        platform = parts[1]
+        qualifier = parts[2] if len(parts) == 3 else ""
+        escaped = re.escape(platform)
+        if qualifier == "unsupported":
+            return bool(re.search(rf"\b{escaped}\b\s+(?:is\s+)?supported\b", text))
+        if qualifier in {"supported", "only"}:
+            return bool(re.search(
+                rf"(?:not|without)\s+{escaped}\b|\b{escaped}\b\s+(?:is\s+)?(?:not\s+)?(?:unsupported|incompatible)",
+                text,
+            ))
+        if qualifier == "runs-on":
+            return bool(re.search(rf"(?:does\s+not|not)\s+run\s+on\s+{escaped}\b", text))
+        if qualifier == "conditional":
+            return "unconditional" in text or "always supported" in text
+        return False
     if warning == "opt-in":
         return bool(re.search(r"(?:not\s+opt[ -]in|always enabled|automatically enabled)", text))
     if warning == "compatibility":
@@ -556,8 +581,6 @@ class _DocumentParser(HTMLParser):
 
 
 def _is_chrome_container(tag: str, attrs: dict[str, str]) -> bool:
-    if tag not in _CHROME_CONTAINERS:
-        return False
     marker_text = " ".join(
         attrs.get(key, "") for key in ("class", "id", "data-testid", "data-test", "aria-label")
     ).casefold()
@@ -568,16 +591,32 @@ def _warning_facts(paragraphs: Iterable[str], labels: Iterable[str]) -> tuple[st
     facts: list[str] = []
     for paragraph in paragraphs:
         lowered = paragraph.casefold()
-        if any(token in lowered for token in ("platform", "supported", "support", "only")):
-            for platform in ("windows", "linux", "macos", "mac", "ios", "android", "playstation", "xbox"):
-                if re.search(rf"\b{platform}\b", lowered):
-                    facts.append(f"platform: {platform}")
+        for platform in ("windows", "linux", "macos", "mac", "ios", "android", "playstation", "xbox"):
+            if re.search(rf"\b{platform}\b", lowered):
+                qualifier = _platform_qualifier(lowered, platform)
+                if qualifier:
+                    facts.append(f"platform: {platform}: {qualifier}")
         if "opt-in" in lowered or "opt in" in lowered:
             facts.append("opt-in")
-        if "compatib" in lowered:
+        if "compatibility" in lowered or "compatible build" in lowered:
             facts.append("compatibility")
     facts.extend(labels)
     return tuple(dict.fromkeys(facts))
+
+
+def _platform_qualifier(text: str, platform: str) -> str | None:
+    escaped = re.escape(platform)
+    if re.search(rf"\b{escaped}\b\s+(?:is\s+)?(?:not\s+supported|unsupported)\b", text):
+        return "unsupported"
+    if re.search(rf"\b(?:runs?|run)\s+on\s+{escaped}\b", text):
+        return "runs-on"
+    if re.search(rf"\b{escaped}\b.*\b(?:when|if|conditional)\b", text):
+        return "conditional"
+    if re.search(rf"\b{escaped}\b.*\bonly\b", text):
+        return "only"
+    if re.search(rf"\b{escaped}\b.*\bsupport(?:ed|s)?\b", text):
+        return "supported"
+    return None
 
 
 def _visible_date(value: str) -> str:
