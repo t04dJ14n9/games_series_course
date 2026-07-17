@@ -572,6 +572,54 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(companions[0].companion_provenance, (DEDICATED_SERVER_URL, IRIS_URL))
         self.assertEqual(report.missing_companion_topics, ())
 
+    def test_topic_specific_consumers_replace_inherited_category_routes(self):
+        topics = ("build targets", "command-line arguments")
+        build = "wiki/unreal-engine/ue58-build-cook-package-run.md"
+        handbook = "wiki/unreal-engine/ue58-dedicated-server-handbook.md"
+        authority = "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+        scope = dict(
+            SCOPE,
+            required_companion_topics=list(topics),
+            required_topic_annotations=[],
+            explicit_companions=[],
+            required_topic_consumers={
+                "build targets": [handbook, build],
+                "command-line arguments": [handbook, build],
+            },
+        )
+        links = tuple(
+            MODULE.OfficialLink(
+                topic,
+                f"https://dev.epicgames.com/documentation/en-us/unreal-engine/{topic.replace(' ', '-')}",
+            )
+            for topic in topics
+        )
+        source = INGEST.DiscoveryRow(
+            DEDICATED_SERVER_URL, DEDICATED_SERVER_URL, "Dedicated Server Setup", "Basics",
+            "taxonomy", None, 0, "ingested", "fixture", "5.8", "fixture",
+            SCOPE["seed_url"], (authority,), links,
+        )
+
+        def fetch(url: str):
+            return INGEST.FetchResult(
+                url, url, "fetched", 200, fixture("dedicated-server.html"), None, "fixture", ""
+            )
+
+        report = INGEST.select_companions(
+            INGEST.DiscoveryReport(
+                SCOPE["seed_url"], "5.8", (source,), {"Basics": 1}, {"ingested": 1}, (),
+            ),
+            scope,
+            fetch,
+        )
+        companions = {
+            row.companion_topic: row for row in report.pages
+            if row.scope_reason == "required_prerequisite"
+        }
+        self.assertEqual(set(companions), set(topics))
+        for topic in topics:
+            self.assertEqual(companions[topic].wiki_consumers, (handbook, build))
+
     def test_fetched_candidate_title_and_version_evidence_choose_the_target(self):
         topic = "special topic"
         scope = dict(SCOPE, required_companion_topics=[topic])
@@ -710,6 +758,12 @@ class DiscoveryTests(unittest.TestCase):
     def test_live_scope_declares_reviewable_explicit_companion_decisions(self):
         self.assertIn("required_topic_annotations", SCOPE)
         self.assertIn("explicit_companions", SCOPE)
+        self.assertEqual(
+            set(SCOPE["required_topic_consumers"]),
+            {"Lyra for engine source builds", "build targets", "command-line arguments"},
+        )
+        for routes in SCOPE["required_topic_consumers"].values():
+            self.assertIn("wiki/unreal-engine/ue58-build-cook-package-run.md", routes)
         annotations = SCOPE["required_topic_annotations"]
         explicit = SCOPE["explicit_companions"]
         self.assertEqual([entry["topic"] for entry in annotations], ["dedicated server setup"])

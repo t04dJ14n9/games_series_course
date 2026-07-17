@@ -324,6 +324,39 @@ def _configured_decision(
     return topic, canonical_url, rationale, consumers
 
 
+def _required_topic_consumer_routes(
+    scope: Mapping[str, object], topics: Sequence[str],
+) -> dict[str, tuple[str, ...]]:
+    payload = scope.get("required_topic_consumers", {})
+    if not isinstance(payload, dict):
+        raise ValueError("required_topic_consumers must be an object")
+    configured: dict[str, tuple[str, ...]] = {}
+    for topic, values in payload.items():
+        if topic not in topics:
+            continue
+        if not isinstance(values, list) or not values:
+            raise ValueError("required_topic_consumers entries must be non-empty lists")
+        routes = tuple(str(value) for value in values)
+        if len(routes) != len(set(routes)) or any(
+            not route.startswith("wiki/") or not route.endswith(".md") for route in routes
+        ):
+            raise ValueError("required_topic_consumers entries must contain unique wiki routes")
+        configured[str(topic)] = routes
+    return configured
+
+
+def _consumers_for_topics(
+    topics: Sequence[str], inherited: Sequence[str],
+    configured: Mapping[str, tuple[str, ...]],
+) -> tuple[str, ...]:
+    if not any(topic in configured for topic in topics):
+        return tuple(inherited)
+    routes: list[str] = []
+    for topic in topics:
+        routes.extend(configured.get(topic, tuple(inherited)))
+    return tuple(dict.fromkeys(routes))
+
+
 def _annotate_required_topics(
     report: DiscoveryReport, scope: dict[str, object], topic_masks: Mapping[str, int],
 ) -> tuple[DiscoveryReport, int, int]:
@@ -461,6 +494,7 @@ def select_companions(
     categories = tuple(str(category) for category in scope["required_categories"])
     topics = tuple(str(topic) for topic in scope["required_companion_topics"])
     topic_masks = {topic: 1 << index for index, topic in enumerate(topics)}
+    topic_consumers = _required_topic_consumer_routes(scope, topics)
     report, annotated_mask, configured_candidate_mask = _annotate_required_topics(
         report, scope, topic_masks
     )
@@ -555,7 +589,8 @@ def select_companions(
             inspection.canonical_url, link.url, inspection.title, source.category,
             "required_prerequisite", covered[0], 1, inspection.status, inspection.status_reason,
             inspection.ue_version, inspection.version_evidence,
-            source.canonical_url, source.wiki_consumers,
+            source.canonical_url,
+            _consumers_for_topics(covered, source.wiki_consumers, topic_consumers),
             companion_topics=covered,
             companion_provenance=provenance,
         ))
@@ -568,7 +603,8 @@ def select_companions(
             "required_prerequisite", covered[0], 1, inspection.status,
             f"{inspection.status_reason}; required topics: {', '.join(covered)}",
             inspection.ue_version, inspection.version_evidence, source.canonical_url,
-            source.wiki_consumers, companion_topics=covered, companion_provenance=provenance,
+            _consumers_for_topics(covered, source.wiki_consumers, topic_consumers),
+            companion_topics=covered, companion_provenance=provenance,
         ))
 
     explicit_rows, explicit_mask, explicit_candidate_mask = _explicit_companion_rows(
@@ -588,7 +624,8 @@ def select_companions(
         )
         selected.append(DiscoveryRow(
             synthetic_url, synthetic_url, "", "", "required_prerequisite", topic, 1,
-            "unavailable", f"missing required companion topic: {topic}", None, "", report.seed_url, (),
+            "unavailable", f"missing required companion topic: {topic}", None, "", report.seed_url,
+            _consumers_for_topics((topic,), (), topic_consumers),
             companion_topics=(topic,), companion_provenance=(),
         ))
     pages = report.pages + tuple(selected)

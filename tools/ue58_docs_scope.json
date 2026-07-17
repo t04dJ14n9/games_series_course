@@ -26,6 +26,20 @@
     "Online Services",
     "Epic Online Services with Lyra"
   ],
+  "required_topic_consumers": {
+    "Lyra for engine source builds": [
+      "wiki/unreal-engine/ue58-dedicated-server-handbook.md",
+      "wiki/unreal-engine/ue58-build-cook-package-run.md"
+    ],
+    "build targets": [
+      "wiki/unreal-engine/ue58-dedicated-server-handbook.md",
+      "wiki/unreal-engine/ue58-build-cook-package-run.md"
+    ],
+    "command-line arguments": [
+      "wiki/unreal-engine/ue58-dedicated-server-handbook.md",
+      "wiki/unreal-engine/ue58-build-cook-package-run.md"
+    ]
+  },
   "required_topic_annotations": [
     {
       "topic": "dedicated server setup",
