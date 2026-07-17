@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "ue_version": "5.8",
+  "seed_url": "https://dev.epicgames.com/documentation/en-us/unreal-engine/networking-and-multiplayer-in-unreal-engine",
+  "allowed_host": "dev.epicgames.com",
+  "allowed_path_prefix": "/documentation/en-us/unreal-engine/",
+  "required_categories": [
+    "Basics",
+    "Managing Sessions",
+    "Network Multiplayer Programming",
+    "Iris Replication System",
+    "Replication Graph",
+    "Replay System",
+    "Deploying Multiplayer Games",
+    "Debugging and Optimization",
+    "Tutorials and Examples"
+  ],
+  "required_companion_topics": [
+    "dedicated server setup",
+    "Unreal Engine source access and source builds",
+    "Lyra for engine source builds",
+    "build targets",
+    "cooking and packaging",
+    "command-line arguments",
+    "Common User",
+    "Online Services",
+    "Epic Online Services with Lyra"
+  ],
+  "excluded_path_fragments": [
+    "/api/",
+    "multi-user-replication",
+    "pixel-streaming",
+    "remote-control"
+  ],
+  "article_routes": {
+    "Basics": [
+      "wiki/unreal-engine/ue58-dedicated-server-handbook.md",
+      "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+    ],
+    "Managing Sessions": [
+      "wiki/unreal-engine/ue58-sessions-eos-common-user-lyra.md"
+    ],
+    "Network Multiplayer Programming": [
+      "wiki/unreal-engine/ue58-authority-replication-rpcs.md"
+    ],
+    "Iris Replication System": [
+      "wiki/unreal-engine/ue58-iris-and-replication-graph.md"
+    ],
+    "Replication Graph": [
+      "wiki/unreal-engine/ue58-iris-and-replication-graph.md"
+    ],
+    "Replay System": [
+      "wiki/unreal-engine/ue58-deployment-operations-replays-security.md"
+    ],
+    "Deploying Multiplayer Games": [
+      "wiki/unreal-engine/ue58-build-cook-package-run.md",
+      "wiki/unreal-engine/ue58-deployment-operations-replays-security.md"
+    ],
+    "Debugging and Optimization": [
+      "wiki/unreal-engine/ue58-network-testing-debugging-profiling.md"
+    ],
+    "Tutorials and Examples": [
+      "wiki/unreal-engine/ue58-dedicated-server-handbook.md"
+    ]
+  }
+}
