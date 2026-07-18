@@ -1,0 +1,40 @@
+{
+  "hw1": {
+    "boundary_vertices": 32,
+    "floater_min_area": 0.009125654509475068,
+    "floater_residual": 2.2887833992611187e-16,
+    "map_difference": 0.23188563274972926,
+    "uniform_min_area": 0.010297097537059778,
+    "uniform_residual": 1.6653345369377348e-16
+  },
+  "hw2": {
+    "accepted_steps": 80,
+    "final_energy": 9.261627730783303,
+    "initial_energy": 12.832247680351214,
+    "method": "projected_newton",
+    "minimum_area": 0.012341113080046009,
+    "newton_steps": 80
+  },
+  "hw3": {
+    "free_p90_distortion": 1.0202757980632053,
+    "lscm_optimality_residual": 4.436663710027933e-15,
+    "minimum_area": 0.003013874989591569,
+    "mvc_residual": 1.7554167342883506e-16,
+    "pinned_vertices": 2,
+    "tutte_p90_distortion": 2.3553270298099096
+  },
+  "hw4": {
+    "circle_closure_residual": 1.2785806369544335e-15,
+    "circle_conjugate_energy": 8.501553398879802,
+    "circle_extension": "bff_hilbert_conjugate",
+    "circle_hilbert_neumann_residual": 1.9192980538207394e-14,
+    "circle_minimum_area": 0.057761998762206924,
+    "circle_yamabe_residual": 7.105427357601002e-15,
+    "rectangle_closure_residual": 2.640490202261903e-16,
+    "rectangle_conjugate_energy": 0.0003110754369260426,
+    "rectangle_extension": "harmonic_sharp_corners",
+    "rectangle_harmonic_residual": 8.54392650793545e-16,
+    "rectangle_minimum_area": 0.00978489452100488,
+    "rectangle_yamabe_residual": 1.5265566588595902e-16
+  }
+}

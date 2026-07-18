@@ -1,0 +1,11 @@
+Shader variant: Fast 20%
+WARNING: [0][mvk-warn] : vkCreateMacOSSurfaceMVK() is deprecated. Use vkCreateMetalSurfaceEXT() from the VK_EXT_metal_surface extension.
+Generating BRDF LUT took 20.063 ms
+Generating irradiance cube with 7 mip levels took 560.519 ms
+Generating pre-filtered enivornment cube with 10 mip levels took 9.76196 ms
+Framebuffer captured: /tmp/games106-macos.425p7A/first-hw5-fast20.ppm at frame 2
+Benchmark finished
+device : Apple M3 Pro (driver version: 10401)
+runtime: 0.011
+frames : 2
+fps    : 188.224

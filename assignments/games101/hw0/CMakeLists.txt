@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.16)
+project(GAMES101_HW0 LANGUAGES CXX)
+option(GAMES101_HEADLESS "Build the deterministic headless harness" ON)
+
+include(../cmake/Games101Artifact.cmake)
+games101_artifact(Transformation hw0)
+
+if(NOT GAMES101_HEADLESS)
+    find_package(Eigen3 CONFIG REQUIRED)
+    add_executable(TransformationOfficial main.cpp)
+    target_compile_features(TransformationOfficial PRIVATE cxx_std_17)
+    target_link_libraries(TransformationOfficial PRIVATE Eigen3::Eigen)
+    set_target_properties(TransformationOfficial PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    add_test(NAME hw0_official_application COMMAND TransformationOfficial)
+endif()

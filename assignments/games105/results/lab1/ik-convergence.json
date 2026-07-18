@@ -1,0 +1,15 @@
+{
+  "final_endpoint_error": 2.220446049250313e-16,
+  "initial_endpoint_error": 1.4142135623730951,
+  "link_lengths": [
+    1.0,
+    1.0
+  ],
+  "max_quaternion_norm_error": 0.0,
+  "source_commit": "442b13ad9c50544889236d6541358c9c752f8458",
+  "target": [
+    1.0,
+    1.0,
+    0.0
+  ]
+}

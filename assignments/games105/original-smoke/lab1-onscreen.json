@@ -1,0 +1,27 @@
+{
+  "fk_root": [
+    -0.001735,
+    0.855388,
+    0.315499
+  ],
+  "frames": 8,
+  "height": 600,
+  "ik_endpoint_error": 0.0099618675913752,
+  "ik_target": [
+    0.22082806384447948,
+    0.8058663598550847,
+    0.5620401248710953
+  ],
+  "lab": "lab1",
+  "machine": "arm64",
+  "max_quaternion_norm_error": 0.0,
+  "numpy": "2.5.1",
+  "panda3d": "1.10.16",
+  "python": "3.12.11",
+  "scipy": "1.18.0",
+  "screenshot": "lab1-onscreen.png",
+  "screenshot_sha256": "529390971367c35d22820a2c03eca940ea11cd0d66996fe1096fbe9bb9f9de4d",
+  "source_commit": "442b13ad9c50544889236d6541358c9c752f8458",
+  "width": 800,
+  "window": "onscreen"
+}

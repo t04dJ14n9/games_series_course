@@ -1,0 +1,26 @@
+{
+  "hw0": {
+    "center_luminance": 0.756536919304
+  },
+  "hw1": {
+    "hard_transition_pixels": 0.0,
+    "pcss_transition_pixels": 89.0
+  },
+  "hw2": {
+    "coefficient_norm": 2.862891679025,
+    "dc_red": 1.471136696252
+  },
+  "hw3": {
+    "reference_hit_u": 0.5,
+    "reference_steps": 50.0
+  },
+  "hw4": {
+    "white_furnace_compensated": 1.0,
+    "white_furnace_single": 0.615065960194
+  },
+  "hw5": {
+    "atrous_mse": 0.000166535469,
+    "bilateral_mse": 0.000576258021,
+    "noisy_mse": 0.019613324822
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "hw1": {
+    "gaussian_interpolation_max_error": 2.220446049250313e-15,
+    "least_squares_mse": 0.00012948532948533012,
+    "polynomial_interpolation_max_error": 2.220446049250313e-16,
+    "ridge_nonconstant_norm": 1.051070260278642
+  },
+  "hw10": {
+    "faces": 3132,
+    "median_radius": 0.9996680954606736,
+    "normalized_surface_residual": 1.0842698371523345e-11,
+    "vertices": 1568
+  },
+  "hw2": {
+    "hidden_units": 15,
+    "training_mse": 4.669199400175068e-09
+  },
+  "hw3": {
+    "parameters": {
+      "centripetal": [
+        0.0,
+        0.17758817224680107,
+        0.42524185648542806,
+        0.6909249758585276,
+        1.0
+      ],
+      "chord": [
+        0.0,
+        0.12177378488229897,
+        0.3585921159073487,
+        0.6311468018093723,
+        1.0
+      ],
+      "uniform": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ]
+    }
+  },
+  "hw4": {
+    "g0_tangent_jump": 2.0000000000000004,
+    "g1_tangent_scale": 2.0
+  },
+  "hw5": {
+    "Chaikin": 10,
+    "cubic B-spline": 9,
+    "four-point": 9
+  },
+  "hw6": {
+    "final_energy": 8.761239044899195e-11,
+    "initial_energy": 0.07291666666666664,
+    "iterations": 78
+  },
+  "hw7": {
+    "flipped_triangles": 0,
+    "global_energy": 1.062535550318438e-30,
+    "max_absolute_height": 0.0,
+    "minimum_absolute_uv_double_area": 0.005276212008191979
+  },
+  "hw8": {
+    "final_energy": 0.03526387509422796,
+    "initial_energy": 0.04150121765136719,
+    "iterations": 15
+  },
+  "hw9": {
+    "collapses": 63,
+    "input_faces": 162,
+    "input_vertices": 100,
+    "maximum_collapse_cost": 0.0,
+    "output_faces": 60,
+    "output_vertices": 37
+  }
+}

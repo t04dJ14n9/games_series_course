@@ -1,0 +1,79 @@
+{
+  "as_of": "2026-07-15",
+  "host": {
+    "architecture": "arm64",
+    "chip": "Apple M3 Pro",
+    "macos": "26.5.2"
+  },
+  "portable": {
+    "command": "uv run --with pytest --with numpy --with scipy --with pillow pytest assignments/games201/tests/test_games201.py -q",
+    "result": "8 passed",
+    "status": "passed"
+  },
+  "focused_original_regression": {
+    "command": "uv run --with pytest --with numpy --with pillow pytest assignments/games201/tests/test_topopt_original_lane.py -q",
+    "result": "3 passed",
+    "status": "passed"
+  },
+  "source_provenance": {
+    "hw1_prompt": "raw/games-courses/games201-official-course-materials.md",
+    "hw1_prompt_summary": "Implement any implicit integrator and compare it with an explicit time integrator."
+  },
+  "result_generation": {
+    "command": "uv run --with numpy --with scipy --with pillow python assignments/games201/tools/generate_results.py --output NEW_EMPTY_DIRECTORY",
+    "file_count": 8,
+    "repeat_tree_sha256": "764b16d07118fa606c72f2167e90f917188dc372ff460f69bb7cffaeea617946",
+    "repeated_byte_identically": true,
+    "occupied_directory_rejected": true
+  },
+  "topopt_alternate_boundaries": {
+    "bridge": {
+      "final_compliance": 878.2465957188944,
+      "initial_compliance": 5914.202846424043,
+      "volume_fraction": 0.4000000000000001
+    },
+    "cantilever": {
+      "final_compliance": 196.0901352341816,
+      "initial_compliance": 759.6415252590068,
+      "volume_fraction": 0.4
+    },
+    "mbb": {
+      "final_compliance": 235.58203368760428,
+      "initial_compliance": 671.4712900231557,
+      "volume_fraction": 0.4
+    }
+  },
+  "original": {
+    "final_mls_mpm": {
+      "arch": "Arch.metal",
+      "command": "uv run --python 3.12 --with taichi --with numpy python assignments/games201/final-physics-engine/taichi_app.py --arch gpu --headless --steps 36",
+      "evidence": "assignments/games201/verification/final-taichi-metal.json",
+      "status": "passed",
+      "taichi_version": "1.7.4"
+    },
+    "hw0_taichi": {
+      "arch": "Arch.metal",
+      "command": "uv run --python 3.12 --with taichi --with numpy python assignments/games201/hw0-taichi/taichi_app.py --arch gpu --headless --steps 120",
+      "evidence": "assignments/games201/verification/hw0-taichi-metal.json",
+      "status": "passed",
+      "taichi_version": "1.7.4"
+    },
+    "topopt_cpp": {
+      "command": "bash assignments/games201/topopt/verify_original.sh",
+      "execution": "arch -x86_64",
+      "final_objective": 170.29158457337604,
+      "final_volume_fraction": 0.4000000000000001,
+      "initial_objective": 965.0931365883393,
+      "iterations_completed": 6,
+      "render_sha256": "4223152dea4dd8cac4244d6364d4599df483a0687a519c2193907b7a69073baf",
+      "status": "passed",
+      "target_arch": "x86_64",
+      "verification": "assignments/games201/verification/topopt-x86_64-verification.json",
+      "build_log": "assignments/games201/verification/topopt-x86_64-build.log",
+      "runtime_log": "assignments/games201/verification/topopt-x86_64-runtime.log",
+      "render": "assignments/games201/verification/topopt-x86_64-render.png",
+      "arm64_diagnostic": "assignments/games201/verification/topopt-appleclang-arm64-build.log"
+    }
+  },
+  "schema_version": 1
+}

@@ -1,0 +1,34 @@
+{
+  "capture_backend": "Vulkan via MoltenVK",
+  "frame_sha256": {
+    "fast10": "f4126511454fdb657a906deeec0bbce7cfc1fa6fc5362573e42b20c1a31f6583",
+    "fast20": "a328d0f423cfb517e27c1b165894471717a3bffcf0c3becac8ba8b03f8332a88",
+    "full": "3933d429063facb2c4c76122b30aca4f160717fa4af7bf0bc79b07c54d4727c0"
+  },
+  "metric": "all_pixel_rgb_relative_rmse",
+  "pixel_encoding": "8-bit RGB PNG",
+  "quality_model": "moltenvk_captured_frame_v1",
+  "reference": "hw5-full.png",
+  "relative_rmse": {
+    "fast10": 0.01982122,
+    "fast20": 0.06317374
+  },
+  "resolution": [
+    1280,
+    720
+  ],
+  "shader_source_sha256": {
+    "fast10": "8b8c0f7079cdeeb6daf616c219ae869c4047840be6506116f7b0f79f9310d73c",
+    "fast20": "bba83a4583c4cdf1c7054d1afc554e02a06f29aa83cc4045e2db84210ac8a727",
+    "full": "9ecbcfd3c26aaff71c583b297357c40ac407435b229800a6c2e01ad1e7949ee4"
+  },
+  "shader_spirv_sha256": {
+    "fast10": "0b857bca16ab6fd1eb5eed6e9627507d3495b56324d50f60650871f2b68cc5e0",
+    "fast20": "068a1d1d1566cd143875c37e83eac9123f0b271defaf095863bbe63419fd0cd2",
+    "full": "ca4736efbcca7697f3a1a807d08e25399b7c71b5783ad16ff4c0d9f0336d8e4b"
+  },
+  "thresholds": {
+    "fast10": 0.06,
+    "fast20": 0.12
+  }
+}

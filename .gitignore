@@ -1,0 +1,89 @@
+# macOS, editors, and local agent state
+.DS_Store
+**/.DS_Store
+*.swp
+*.swo
+*~
+/.code-review-graph/
+/.superpowers/
+/docs/superpowers/
+/.worktrees/
+/.pytest_cache/
+/tmp/
+
+# Python environments and caches
+**/.venv/
+**/venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.coverage
+**/htmlcov/
+*.py[cod]
+
+# Native build products and IDE output
+/build/
+/assignments/_verification/
+**/cmake-build-*/
+**/CMakeFiles/
+**/CMakeCache.txt
+**/CTestTestfile.cmake
+**/cmake_install.cmake
+**/Testing/
+**/.ninja_*
+**/compile_commands.json
+**/*.dSYM/
+**/*.o
+**/*.a
+**/*.so
+**/*.so.*
+**/*.dylib
+**/*.dll
+**/*.exe
+**/*.lib
+
+# JavaScript and Unity-generated state
+**/node_modules/
+**/Library/
+**/Temp/
+**/Obj/
+**/Logs/
+**/UserSettings/
+**/TestResults.xml
+**/unity-editmode.log
+
+# Local source archive: manifests and provenance stay in Git; downloaded bytes do not.
+/raw/games-courses/assets/
+/raw/game-engine-architecture/
+
+# EULA-governed local study slices; tracked manifests and docs live under docs/.
+/local/
+
+# Unreal/Lyra is a separate, very large workspace and is not part of this repository.
+/LyraStarterGame/
+/LiveStarterGame/
+/LYRA_DEDICATED_SERVER_GUIDE.md
+/clangLog.txt
+/ clangLog.txt
+
+# GAMES104: keep solution overlays, source changes, configs, shaders, and reports.
+# Re-fetch the upstream Piccolo trees instead of publishing copied assets/toolchains.
+# Some copied engine/bin/.gitignore files re-include binaries, so publication must
+# still use the documented explicit allowlist instead of bulk-staging the workspace.
+/assignments/games104/piccolo/**/engine/3rdparty/
+/assignments/games104/piccolo/**/engine/asset/
+/assignments/games104/piccolo/**/engine/jolt-asset/
+/assignments/games104/piccolo/**/engine/bin/
+/assignments/games104/piccolo/**/engine/source/meta_parser/3rd_party/
+
+# Upstream assignment handouts are reacquired from the provenance manifests.
+/assignments/games101/**/*.pdf
+/assignments/games202/**/assignment*.pdf
+/assignments/games106/mesh-simplification/hw3/HW5_Readme.pdf
+/assignments/games106/vulkan/data/Visually Lossless Content and Motion Adaptive Shading in Games.pdf
+
+# Course runtime artifacts that are too large, prebuilt, or host-specific.
+/assignments/games105/labs/material/test.bam
+/assignments/games106/vulkan/libs/
+/assignments/games201/verification/*.log

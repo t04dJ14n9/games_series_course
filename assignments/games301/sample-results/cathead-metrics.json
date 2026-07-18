@@ -1,0 +1,46 @@
+{
+  "hw1": {
+    "floater_min_area": 5.584442141073986e-05,
+    "floater_residual": 4.002966042486721e-16,
+    "uniform_min_area": 0.00010142377653723231,
+    "uniform_residual": 3.3766115072321297e-16
+  },
+  "hw2": {
+    "accepted_steps": 12,
+    "final_energy": 56.45492595294179,
+    "initial_energy": 269.0295955206173,
+    "method": "projected_newton",
+    "minimum_area": 0.0011955631852321046,
+    "newton_steps": 12
+  },
+  "hw3": {
+    "lscm_optimality_residual": 4.430050076775771e-15,
+    "minimum_area": 8.70101799698104e-06,
+    "mvc_residual": 2.590292093317668e-16
+  },
+  "hw4": {
+    "circle": {
+      "closure_residual": 6.214406864067056e-17,
+      "conjugate_energy": 0.18845557321018638,
+      "extension_method": "bff_hilbert_conjugate",
+      "minimum_area": 2.6514934779655205e-05,
+      "yamabe_residual": 7.327471962526033e-15
+    },
+    "rectangle": {
+      "closure_residual": 1.0668448693974614e-16,
+      "conjugate_energy": 0.14190792858518303,
+      "extension_method": "harmonic_sharp_corners",
+      "minimum_area": 8.74236725432388e-06,
+      "yamabe_residual": 8.076872504148014e-15
+    }
+  },
+  "mesh": {
+    "boundary_vertices": 12,
+    "faces": 248,
+    "vertices": 131
+  },
+  "source": {
+    "name": "cathead.obj",
+    "sha256": "58179ffaef831f866a1dad59e283f0b12ab9630c72a4f80019a02f5941d9f31d"
+  }
+}

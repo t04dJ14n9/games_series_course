@@ -1,0 +1,6 @@
+.venv/
+**/__pycache__/
+*.py[cod]
+
+# Official 155 MB runtime asset; reacquire via labs/material/ASSET-PROVENANCE.md.
+labs/material/test.bam

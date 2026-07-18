@@ -1,0 +1,505 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-07-16",
+  "redistribution_policy": "Raw third-party source snapshots and course binaries are omitted from the public repository. This inventory preserves audited upstream locations and checksums; acquisition remains subject to each upstream's terms.",
+  "records": [
+    {
+      "expected_path": "raw/games-courses/assets/games001/GAMES001-Lecture01.pptx",
+      "kind": "file",
+      "source_url": "https://games-1312234642.cos.ap-guangzhou.myqcloud.com/course/GAMES001/GAMES001-Lecture01.pptx",
+      "size_bytes": 17884806,
+      "sha256": "0a53340d5faf2c8907bcab513df1c5ac91a801d9c48487431b16790acdced8f0",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games001/GAMES001-Lecture04.pdf",
+      "kind": "file",
+      "source_url": "https://games-1312234642.cos.ap-guangzhou.myqcloud.com/course/GAMES001/GAMES001-Lecture04.pdf",
+      "size_bytes": 4603130,
+      "sha256": "d5ef7108aea7d78fb37f262a13f2028a69e32f5e193be2c55f604a2398ff92ed",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games002/assignments/bunny.tar.gz",
+      "kind": "file",
+      "source_url": "https://graphics.stanford.edu/pub/3Dscanrep/bunny.tar.gz",
+      "size_bytes": 4894286,
+      "sha256": "a5720bd96d158df403d153381b8411a727a1d73cff2f33dc9b212d6f75455b84",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/Assignment1.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/02/Assignment1.zip",
+      "size_bytes": 319694,
+      "sha256": "1c37bf69b724e77c433cbd8b872c425dec2af79a30b21ee17d9ccb175386de1f",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/Assignment2.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/03/Assignment2.zip",
+      "size_bytes": 300897,
+      "sha256": "f26e1218ab5c953d6432dd84b41110350f55f80b2ea8da4d6e1bd62ccfcde909",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/Assignment3.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/03/Assignment3.zip",
+      "size_bytes": 2501837,
+      "sha256": "a3bba307c7365f421373886f0ac4550a2ecd00be6fd878c0e279611c9c7a698e",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/Assignment4.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/03/Assignment4.zip",
+      "size_bytes": 173269,
+      "sha256": "07075285fce9db11d1331274bd23dd49f33bc01dd4d8dab64e4cf6d2b54330c6",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/Assignment5.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/03/Assignment5.zip",
+      "size_bytes": 333519,
+      "sha256": "33ecbe6a4c4165c61090d5c9ebb14cf168b5b6400f658579235fc0a86e16a02c",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/Final_Project.pdf",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/04/Final_Project.pdf",
+      "size_bytes": 4151542,
+      "sha256": "9e3c168f003577301b1034da1fe8e95b0213a32aea5b3c37afdef9c60e844a72",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/PA6.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/03/PA6.zip",
+      "size_bytes": 334204,
+      "sha256": "fcbe1ee4fc23ecd37240c5a850963267ec366536acfe2eea8b2f65079ba4b384",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/PA7-1.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/04/PA7-1.zip",
+      "size_bytes": 1699016,
+      "sha256": "ec83b507ecf79c026816d607a878a0efa24e524f78d33721bb2071f809c2cede",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/assignment8.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/04/assignment8.zip",
+      "size_bytes": 2098534,
+      "sha256": "01ea87002acefd4c8c4992fc39aa792f42cab4e6eec8930c8a506b1d886d10eb",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games101/assignments/pa0.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2020/02/pa0.zip",
+      "size_bytes": 875525,
+      "sha256": "fbaf74803f1ca352fb4934c126119119f5842445e1c09466282cdeedc7d8fd24",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw1/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw1/README.md",
+      "size_bytes": 2135,
+      "sha256": "6e3b5098ffaad7228d13212e6745189ba1f82341eb67c07366a13fd04cc4696b",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw10/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw10/README.md",
+      "size_bytes": 375,
+      "sha256": "3148a1282da24ff7b287d0d40df1d3b85ad925487d81da3ed1071a114adda115",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw2/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw2/README.md",
+      "size_bytes": 1440,
+      "sha256": "43547f904a4ea76df9d525f2cc866a99f448f453d682cf66ed91b8efe2f36692",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw3/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw3/README.md",
+      "size_bytes": 294,
+      "sha256": "3c0d6d0a565bfe66fee148b5fabdeaca24008a679a27dcc1cb704990e92aa072",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw4/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw4/README.md",
+      "size_bytes": 507,
+      "sha256": "e2366724ee2ee746b163b8029623b1a5b6aaeb0d41942bf0f151b7b5862fd0a0",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw5/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw5/README.md",
+      "size_bytes": 295,
+      "sha256": "00fe4b9d437e35cb7e047fab8cfbbdce2e9c1cded0b4e5627c291baf43d665f9",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw6/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw6/README.md",
+      "size_bytes": 265,
+      "sha256": "23ab677ece016f186c3561952cf7164967161aea6230c4b9da57b0ff23c3244b",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw7/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw7/README.md",
+      "size_bytes": 344,
+      "sha256": "d499e1d73232c368532fb2cd387a67b602aff2d89266b9985be06a51246863cc",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw8/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw8/README.md",
+      "size_bytes": 564,
+      "sha256": "dbfe3d285d3b02a1783942d35eae0bc9cfe3ae851f35e9c171ae3c297d6a6d11",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games102/repositories/GAMES102/homeworks/hw9/README.md",
+      "kind": "file",
+      "source_url": "https://github.com/Ubpa/GAMES102.git",
+      "commit": "d26146cba6bdff436c0e8ae9b1848d188d3c3cb8",
+      "source_subpath": "homeworks/hw9/README.md",
+      "size_bytes": 525,
+      "sha256": "abc2eabd1ebe52b89ae7f033d31655764205cff11bfa40f4db7ac1af5f495425",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games103/repositories/GAMES103/HW1/lab1.pdf",
+      "kind": "file",
+      "source_url": "https://github.com/games-webinar/GAMES103.git",
+      "commit": "a4e7e8a586568149cc75be1fc36baa8f216106ad",
+      "source_subpath": "HW1/lab1.pdf",
+      "size_bytes": 108297,
+      "sha256": "1467f66ed9313c684d541225eee1943bf1473e32e038e36a9c2358b38bd9eb8a",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games103/repositories/GAMES103/HW1/作业1：bunny.unitypackage",
+      "kind": "file",
+      "source_url": "https://github.com/games-webinar/GAMES103.git",
+      "commit": "a4e7e8a586568149cc75be1fc36baa8f216106ad",
+      "source_subpath": "HW1/作业1：bunny.unitypackage",
+      "size_bytes": 1494332,
+      "sha256": "67d51b487130e193b0a8d556f701b8975c9fdbdf9b9c4b3a622b75f747b9e78d",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games103/repositories/GAMES103/HW2/cloth.unitypackage",
+      "kind": "file",
+      "source_url": "https://community-1252524126.file.myqcloud.com/file/ecommunity-50569124.unitypackage",
+      "size_bytes": 75344,
+      "sha256": "c9067d1a87eaf55a1022ab3bfcba697a5ae11e8ea5bc9de51d15865f703a53f7",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games103/repositories/GAMES103/HW2/lab2.pdf",
+      "kind": "file",
+      "source_url": "https://github.com/games-webinar/GAMES103.git",
+      "commit": "a4e7e8a586568149cc75be1fc36baa8f216106ad",
+      "source_subpath": "HW2/lab2.pdf",
+      "size_bytes": 173414,
+      "sha256": "5eb4f58ac68d7ef1368cf2df324f9769391afeac815486db521886e34a61032d",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games103/repositories/GAMES103/HW3/house.unitypackage",
+      "kind": "file",
+      "source_url": "https://community-1252524126.file.myqcloud.com/file/ecommunity-83572220.unitypackage",
+      "size_bytes": 240060,
+      "sha256": "61cbb738685110fdbe03bc17dea1cd5baaa38223c9d4139c0f6c2736c3af3f14",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games103/repositories/GAMES103/HW3/lab3.pdf",
+      "kind": "file",
+      "source_url": "https://github.com/games-webinar/GAMES103.git",
+      "commit": "a4e7e8a586568149cc75be1fc36baa8f216106ad",
+      "source_subpath": "HW3/lab3.pdf",
+      "size_bytes": 116476,
+      "sha256": "f3f6ce7c5acf864e2073f1a924200b51fd68c3ce1ba7a03a4402a30e2224f18f",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games103/repositories/GAMES103/HW4/lab4.pdf",
+      "kind": "file",
+      "source_url": "https://github.com/games-webinar/GAMES103.git",
+      "commit": "a4e7e8a586568149cc75be1fc36baa8f216106ad",
+      "source_subpath": "HW4/lab4.pdf",
+      "size_bytes": 124830,
+      "sha256": "fe7e8f510e3aab9f694a216b0985b93dbb9a4078a2b2c13cb5a0713f46b6f185",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games103/repositories/GAMES103/HW4/wave.unitypackage",
+      "kind": "file",
+      "source_url": "https://github.com/games-webinar/GAMES103.git",
+      "commit": "a4e7e8a586568149cc75be1fc36baa8f216106ad",
+      "source_subpath": "HW4/wave.unitypackage",
+      "size_bytes": 28593,
+      "sha256": "7612a0f9ffed0c0ef582754bdb2651f7496cc72f1becf8a6b4e6ab5de02e6f73",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games104/assignments/PA01：Build and Run Pilot Engine.pdf",
+      "kind": "file",
+      "source_url": "https://cdn.boomingtech.com/games104_static/upload/PA01%EF%BC%9ABuild%20and%20Run%20Pilot%20Engine.pdf",
+      "size_bytes": 920617,
+      "sha256": "948bf6d3191348f828050d30e076647223cd10103f64eac83b582c382d5a7e5a",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games104/assignments/PA02：Rendering.pdf",
+      "kind": "file",
+      "source_url": "https://cdn.boomingtech.com/games104_static/upload/PA02%EF%BC%9ARendering.pdf",
+      "size_bytes": 946159,
+      "sha256": "8dc71598d83ec6e4afe4b6a187e37928e85a0b88735acea4c2b3f7b8697d9ff2",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games104/assignments/PA03：Animation and Physics.pdf",
+      "kind": "file",
+      "source_url": "https://cdn.boomingtech.com/games104_static/upload/PA03%EF%BC%9AAnimation%20and%20Physics.pdf",
+      "size_bytes": 409089,
+      "sha256": "c56554a74ff6d290d914adc8bd27701f2a2c9b754ef1494fcfded0014493c9b3",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games104/assignments/PA04：Tool Chains.pdf",
+      "kind": "file",
+      "source_url": "https://cdn.boomingtech.com/games104_static/upload/PA04%EF%BC%9ATool%20Chains.pdf",
+      "size_bytes": 670400,
+      "sha256": "8d0252554a221feb0d8060aea1063f273fc1892744b48b7196efaf558e77e3d8",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games104/repositories/Piccolo",
+      "kind": "directory",
+      "source_url": "https://github.com/BoomingTech/Piccolo.git",
+      "size_bytes": 491314605,
+      "sha256": "6fe41234c350812e6eac14e175bbc060eeb6f4617e42de047c157fe6a02770d3",
+      "redistribution_status": "metadata_only",
+      "commit": "214542257eeda28b09495fe38910d42fa2ba48b4"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games104/repositories/Piccolo-homework01-build",
+      "kind": "directory",
+      "source_url": "https://github.com/BoomingTech/Piccolo.git",
+      "size_bytes": 482370204,
+      "sha256": "30ad6104fd65480e279942075caf06ad236c3a636fc0af2c3ade94221ca23c29",
+      "redistribution_status": "metadata_only",
+      "commit": "ffa910856f9f9869d1d02bde7f22362d8a50b312",
+      "ref": "games104/homework01-build",
+      "git_tree": "bedc46e650caf404eedd3cc45e01605a67fe4251"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games104/repositories/Piccolo-homework02-rendering",
+      "kind": "directory",
+      "source_url": "https://github.com/BoomingTech/Piccolo.git",
+      "size_bytes": 482610414,
+      "sha256": "6b89a88a43be019bd795c87bf65c2db0be028ce1eb430b9ac65930b47b9d9501",
+      "redistribution_status": "metadata_only",
+      "commit": "381c55486ccec3c50e1adca6cdeb08405fc2d816",
+      "ref": "games104/homework02-rendering",
+      "git_tree": "d977889aa5d945b5e20d6f0a37b3cdd5bf3ed3b2"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games104/repositories/Piccolo-homework03-animation-physics",
+      "kind": "directory",
+      "source_url": "https://github.com/BoomingTech/Piccolo.git",
+      "size_bytes": 497780445,
+      "sha256": "11a8f99fd5e71929f0f25119b74bf14b3cd8a6075921d076ff58abc1b6acd22c",
+      "redistribution_status": "metadata_only",
+      "commit": "b46af1a2b998b5976063b7a6b091cdd1bb62ccca",
+      "ref": "games104/homework03-animation-physics",
+      "git_tree": "c315e102a362e9d035837d11e45932600d7a8b6e"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games105/repositories/GAMES-105",
+      "kind": "directory",
+      "source_url": "https://github.com/GAMES-105/GAMES-105.git",
+      "size_bytes": 346338384,
+      "sha256": "f87e5967fdeecd23f9b698818e5b0eadc7e73b76fe9a8605d6ef6af997f1c3fa",
+      "redistribution_status": "metadata_only",
+      "commit": "442b13ad9c50544889236d6541358c9c752f8458",
+      "alternate_sources": [
+        {
+          "source": "https://disk.pku.edu.cn/link/AAF8EDBD6542AE4C02BD8A0909FE03FC5D",
+          "sha256": "6a4ff2cb6c7e447076a24496c9b25d64f1f21ff61280e488d8fa10bb63f052a6"
+        }
+      ]
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games106/repositories/GAMES106-HW5",
+      "kind": "directory",
+      "source_url": "https://github.com/Chaphlagical/GAMES106-HW5.git",
+      "size_bytes": 6159437,
+      "sha256": "4ad55ea6f003b770494d398f65fa6642717ee4df6599f7fa1b9df0de2d48ce78",
+      "redistribution_status": "metadata_only",
+      "commit": "0cbd80a2f7b40d041553fd5629e37af5c8bc8102"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games106/repositories/games106",
+      "kind": "directory",
+      "source_url": "https://github.com/dodoleon/games106.git",
+      "size_bytes": 465153286,
+      "sha256": "66ed3185eda6c7fca8eadd6c0f61f2d8baf97881622384efc28e82da419e7746",
+      "redistribution_status": "metadata_only",
+      "commit": "3893e571fbb2f55590d17e15eb80e4c032ecd9b8",
+      "alternate_sources": [
+        {
+          "source": "https://github.com/SaschaWillems/Vulkan-Assets.git",
+          "commit": "a27c0e584434d59b7c7a714e9180eefca6f0ec4b"
+        }
+      ]
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games201/topopt.zip",
+      "kind": "file",
+      "source_url": "https://github.com/taichi-dev/games201/releases/download/lec6/topopt.zip",
+      "size_bytes": 4155568,
+      "sha256": "a3434c2b1901b9b273f6629e31998daa6157c000f9b27880998619f57bc16ba6",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games202/assignments/GAMES202-homework4.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2021/06/GAMES202-homework4.zip",
+      "size_bytes": 19548787,
+      "sha256": "df1e9c7576b1f1e16a99fb49536d588d5e52d1fb958238d3bee5403c8b58febc",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games202/assignments/GAMES202-homework5.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2021/08/GAMES202-homework5.zip",
+      "size_bytes": 359763,
+      "sha256": "3d3b5637ebe94ed2cced52871b8d5ea905bb29c80dc82d675096771fc0140885",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games202/assignments/GAMES202_Assignment2.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2021/04/GAMES202_Assignment2.zip",
+      "size_bytes": 49002001,
+      "sha256": "106f86e628ecfcada545029ceb121716e579260820c1925c0a0a813717132c6a",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games202/assignments/GAMES202_homework3.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2021/05/GAMES202_homework3.zip",
+      "size_bytes": 39155524,
+      "sha256": "aafe2922b7fd70b297869d997440585324d89bfb57f2ed5efc501eb3646a5e1d",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games202/assignments/HW0.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2021/03/HW0.zip",
+      "size_bytes": 2008823,
+      "sha256": "e9ae12db30b18aef28c1b596305456f2b9869d52a593ece1769c75745688859a",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games202/assignments/hw1.zip",
+      "kind": "file",
+      "source_url": "https://games-cn.org/wp-content/uploads/2021/03/hw1.zip",
+      "size_bytes": 4123210,
+      "sha256": "664c84175fefc22da9641bd59a4c8877ad811a31a7ea4e5b02430361b0db67eb",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games301/homework1.pdf",
+      "kind": "file",
+      "source_url": "http://staff.ustc.edu.cn/~renjiec/GAMES301/homework1.pdf",
+      "size_bytes": 642570,
+      "sha256": "3c1647ec1b58bc7195aaa8222003009aff803b247fccc2521f12ea80535fbd14",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games301/homework2.pdf",
+      "kind": "file",
+      "source_url": "http://staff.ustc.edu.cn/~renjiec/GAMES301/homework2.pdf",
+      "size_bytes": 855154,
+      "sha256": "79e94deddb03655eaa3d7b96965b4bb058ac5f989c52e7569571bcef4c951adc",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games301/homework3.pdf",
+      "kind": "file",
+      "source_url": "http://staff.ustc.edu.cn/~renjiec/GAMES301/homework3.pdf",
+      "size_bytes": 261174,
+      "sha256": "bc7cc9426e401bc4a6860a0f66420c18ed56e2fe8b15bf717f31929f664fd774",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games301/homework4.pdf",
+      "kind": "file",
+      "source_url": "http://staff.ustc.edu.cn/~renjiec/GAMES301/homework4.pdf",
+      "size_bytes": 2220066,
+      "sha256": "12ef4a82e01cc3469a911bd399dca585bac42d726e1d2a9780ddbd0db631ae85",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games302/GAMES302-01.pdf",
+      "kind": "file",
+      "source_url": "https://games-1312234642.cos.ap-guangzhou.myqcloud.com/course/GAMES302/GAMES302-01.pdf",
+      "size_bytes": 13693385,
+      "sha256": "bd6f45ccea24f3a37a9778de3c7d70578c2fb889629c0d7fc720ff2995af9be9",
+      "redistribution_status": "metadata_only"
+    },
+    {
+      "expected_path": "raw/games-courses/assets/games401/repositories/peridyno-homework1",
+      "kind": "directory",
+      "source_url": "https://github.com/peridyno/peridyno.git",
+      "size_bytes": 646220960,
+      "sha256": "d9638a0fa0ae55dd7f2f9f139d9558864e738122703b25b7d326c26fd0b2d355",
+      "redistribution_status": "metadata_only",
+      "commit": "8126fe2ee7f44f40acb5378abddae0298ff287ec"
+    }
+  ]
+}

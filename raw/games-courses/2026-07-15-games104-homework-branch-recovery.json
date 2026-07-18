@@ -1,0 +1,40 @@
+{
+  "source": "https://github.com/BoomingTech/Piccolo.git",
+  "collected": "2026-07-15",
+  "reason": "The official repository publishes assignment-specific GAMES104 starter branches; PA01-PA03 are distinct from the previously preserved PA04 tree.",
+  "artifacts": [
+    {
+      "assignment": "PA01",
+      "ref": "games104/homework01-build",
+      "commit": "ffa910856f9f9869d1d02bde7f22362d8a50b312",
+      "published": "2022-04-22T10:32:11+08:00",
+      "git_tree": "bedc46e650caf404eedd3cc45e01605a67fe4251",
+      "path": "raw/games-courses/assets/games104/repositories/Piccolo-homework01-build",
+      "size_bytes": 482370204,
+      "file_count": 2881,
+      "sha256": "30ad6104fd65480e279942075caf06ad236c3a636fc0af2c3ade94221ca23c29"
+    },
+    {
+      "assignment": "PA02",
+      "ref": "games104/homework02-rendering",
+      "commit": "381c55486ccec3c50e1adca6cdeb08405fc2d816",
+      "published": "2022-04-29T12:09:04-07:00",
+      "git_tree": "d977889aa5d945b5e20d6f0a37b3cdd5bf3ed3b2",
+      "path": "raw/games-courses/assets/games104/repositories/Piccolo-homework02-rendering",
+      "size_bytes": 482610414,
+      "file_count": 2908,
+      "sha256": "6b89a88a43be019bd795c87bf65c2db0be028ce1eb430b9ac65930b47b9d9501"
+    },
+    {
+      "assignment": "PA03",
+      "ref": "games104/homework03-animation-physics",
+      "commit": "b46af1a2b998b5976063b7a6b091cdd1bb62ccca",
+      "published": "2022-06-03T23:43:18+08:00",
+      "git_tree": "c315e102a362e9d035837d11e45932600d7a8b6e",
+      "path": "raw/games-courses/assets/games104/repositories/Piccolo-homework03-animation-physics",
+      "size_bytes": 497780445,
+      "file_count": 3695,
+      "sha256": "11a8f99fd5e71929f0f25119b74bf14b3cd8a6075921d076ff58abc1b6acd22c"
+    }
+  ]
+}

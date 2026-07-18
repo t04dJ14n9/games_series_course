@@ -1,0 +1,23 @@
+{
+  "asset": "material/test.bam",
+  "finite_vertices": true,
+  "frames": 8,
+  "height": 600,
+  "lab": "labs",
+  "machine": "arm64",
+  "numpy": "2.5.1",
+  "panda3d": "1.10.16",
+  "python": "3.12.11",
+  "scipy": "1.18.0",
+  "screenshot": "labs-onscreen.png",
+  "screenshot_sha256": "0e42438c3bf7a5540c6276fb4a1365c8a0d5ec978f7835a6befacfc61863a55b",
+  "source_commit": "442b13ad9c50544889236d6541358c9c752f8458",
+  "vertex_count": 16340,
+  "vertex_extent": [
+    55.96384009241585,
+    163.18527964922646,
+    51.008630622361466
+  ],
+  "width": 800,
+  "window": "onscreen"
+}

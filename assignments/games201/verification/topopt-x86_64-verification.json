@@ -1,0 +1,20 @@
+{
+  "binary_file_description": "Mach-O 64-bit executable x86_64",
+  "binary_sha256": "2047f4a457ad578471440aea11d370404c50f2838df2e0d08f404512375816f6",
+  "build_log_sha256": "820b6fb7ab87468abebcc9129adc8f17a16ffca5083bd98a91e97af09b4e0b37",
+  "cg_convergence_count": 6,
+  "execution": "arch -x86_64",
+  "final_change": 0.20000000000000007,
+  "final_objective": 170.29158457337604,
+  "final_volume_fraction": 0.4000000000000001,
+  "initial_objective": 965.0931365883393,
+  "iterations_completed": 6,
+  "render_height": 440,
+  "render_sha256": "4223152dea4dd8cac4244d6364d4599df483a0687a519c2193907b7a69073baf",
+  "render_unique_colors": 124,
+  "render_width": 880,
+  "runtime_log_sha256": "7469daf843027a618843961fc7ddf6e3863465933f8b922c5b810c826413012b",
+  "schema_version": 1,
+  "status": "passed",
+  "target_arch": "x86_64"
+}
